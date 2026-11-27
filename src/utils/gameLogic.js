@@ -30,22 +30,24 @@ export function buildQuestion(pool, usedIds = []) {
   // On évite de repiocher un titre déjà utilisé pour ne pas avoir 2x la même question
   const available = pool.filter((t) => !usedIds.includes(t.id))
 
-  if (available.length < 4) {
-    // Pas assez de titres pour faire une question (1 correct + 3 leurres)
-    return null
-  }
+  if (available.length === 0) return null
 
   // Tirage du titre correct
-  const correctIndex = Math.floor(Math.random() * available.length)
-  const correct = available[correctIndex]
+  const correct = available[Math.floor(Math.random() * available.length)]
 
-  // On retire le titre correct du pool restant, puis on mélange et on prend 3 leurres
+  // Les leurres, eux, peuvent venir de TOUT le pool (y compris des titres déjà
+  // passés) : un pool de N titres donne ainsi N manches au lieu de N-3, ce qui
+  // compte pour les parties longues (20 ou 30 manches).
   // On filtre aussi sur le label (titre+artiste) pour éviter qu'un même morceau
   // apparaisse en double sous une autre version (live, remix...).
   const correctLabel = formatLabel(correct)
-  const remaining = available.filter(
-    (t, i) => i !== correctIndex && formatLabel(t) !== correctLabel
+  const remaining = pool.filter(
+    (t) => t.id !== correct.id && formatLabel(t) !== correctLabel
   )
+  if (remaining.length < 3) {
+    // Pas assez de titres pour faire une question (1 correct + 3 leurres)
+    return null
+  }
   const decoys = shuffle(remaining).slice(0, 3)
 
   // Mélange final des 4 propositions

@@ -88,6 +88,25 @@ export async function signInWithGoogle() {
   if (error) throw error
 }
 
+/**
+ * Garantit une session pour un invité qui veut jouer en ligne.
+ * Les salons s'appuient sur auth.uid() côté serveur : un invité ouvre donc une
+ * session ANONYME (pas d'email, pas de profil, rien n'est sauvegardé).
+ * Si une session existe déjà (compte connecté, ou invité revenu plus tard),
+ * on la réutilise : pas de nouvel utilisateur anonyme à chaque partie.
+ * Nécessite « Allow anonymous sign-ins » activé dans le dashboard Supabase.
+ */
+export async function ensureGuestSession() {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession()
+  if (session) return session.user
+
+  const { data, error } = await supabase.auth.signInAnonymously()
+  if (error) throw error
+  return data.user
+}
+
 /** Déconnexion. */
 export async function signOutUser() {
   const { error } = await supabase.auth.signOut()

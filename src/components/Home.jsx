@@ -154,8 +154,8 @@ export default function Home({
               Jouer en local
             </button>
 
-            {/* Multijoueur en ligne : réservé aux comptes connectés (onOnline
-                n'est fourni que dans ce cas). Caché en mode invité. */}
+            {/* Multijoueur en ligne : ouvert aux comptes et aux invités
+                (l'invité choisit son nom de joueur sur l'écran suivant). */}
             {onOnline && (
               <button onClick={onOnline} className="btn-primary bg-accent-purple text-text-primary">
                 Jouer en ligne

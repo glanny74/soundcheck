@@ -18,12 +18,12 @@ import { pageTransition } from '../../utils/motion'
 const MIN_PLAYERS = 2
 
 export default function Lobby({ room: initialRoom, onLeave, onConfigure, onGameStarted }) {
-  const { user } = useAuth()
+  const { playerId } = useAuth()
   const [room, setRoom] = useState(initialRoom)
   const [players, setPlayers] = useState([])
   const [notice, setNotice] = useState('')
 
-  const isHost = user && room.host_id === user.id
+  const isHost = playerId && room.host_id === playerId
 
   // Abonnement temps réel : joueurs + état du salon.
   useEffect(() => {
@@ -124,7 +124,7 @@ export default function Lobby({ room: initialRoom, onLeave, onConfigure, onGameS
                     hôte
                   </span>
                 )}
-                {user && p.user_id === user.id && (
+                {playerId && p.user_id === playerId && (
                   <span className="text-[10px] uppercase tracking-[0.2em] text-text-tertiary">
                     toi
                   </span>

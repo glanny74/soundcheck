@@ -22,13 +22,16 @@ import { supabase } from '../supabase/config'
 /**
  * Crée un salon. L'appelant en devient l'hôte et le premier joueur.
  * Le mode/manches seront définis au lancement (l'hôte les choisit dans le lobby).
+ * @param {string} [username] - nom choisi par un invité (ignoré pour un compte,
+ *   qui garde le pseudo de son profil).
  * @returns la ligne `rooms` créée (avec son `code` à 5 chiffres).
  */
-export async function createRoom() {
+export async function createRoom(username) {
   const { data, error } = await supabase.rpc('create_room', {
     p_mode: null,
     p_mode_params: null,
     p_rounds: null,
+    p_username: username ?? null,
   })
   if (error) throw error
   return data
@@ -36,10 +39,14 @@ export async function createRoom() {
 
 /**
  * Rejoint un salon par son code à 5 chiffres.
+ * @param {string} [username] - nom choisi par un invité (ignoré pour un compte).
  * @returns la ligne `rooms` rejointe.
  */
-export async function joinRoom(code) {
-  const { data, error } = await supabase.rpc('join_room', { p_code: code })
+export async function joinRoom(code, username) {
+  const { data, error } = await supabase.rpc('join_room', {
+    p_code: code,
+    p_username: username ?? null,
+  })
   if (error) throw error
   return data
 }

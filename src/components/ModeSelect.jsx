@@ -85,7 +85,7 @@ const MODES = [
   },
 ]
 
-const ROUNDS_OPTIONS = [5, 10, 15]
+const ROUNDS_OPTIONS = [10, 20, 30]
 
 // Niveaux de difficulté du mode Otaku (réservoir d'animes de plus en plus large).
 const OTAKU_DIFFICULTIES = [

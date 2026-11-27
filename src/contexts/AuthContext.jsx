@@ -13,6 +13,13 @@
 
   La session persiste automatiquement entre les rechargements (localStorage,
   géré par supabase-js).
+
+  Invités en ligne : pour jouer en ligne sans compte, un invité ouvre une
+  session Supabase ANONYME (voir ensureGuestSession dans supabase/auth.js).
+  Cette session n'est PAS un compte : `user` reste null pour elle, si bien que
+  tout ce qui est réservé aux comptes (profil, historique, sauvegarde) ignore
+  l'invité sans rien changer ailleurs. Pour le jeu en ligne, on expose
+  `playerId` = l'identifiant de la session courante (compte OU invité).
 */
 
 import { createContext, useContext, useEffect, useState } from 'react'
@@ -22,7 +29,10 @@ import { getUserProfile } from '../supabase/db'
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  // Utilisateur de la session Supabase, anonyme compris
+  const [sessionUser, setSessionUser] = useState(null)
+  // Vrai compte uniquement (null pour une session invité anonyme)
+  const user = sessionUser && !sessionUser.is_anonymous ? sessionUser : null
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   // true quand l'utilisateur arrive depuis un lien « mot de passe oublié » :
@@ -40,14 +50,14 @@ export function AuthProvider({ children }) {
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!active) return
-      setUser(session?.user ?? null)
+      setSessionUser(session?.user ?? null)
       setLoading(false)
     })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null)
+      setSessionUser(session?.user ?? null)
       // Retour depuis un lien de réinitialisation : Supabase émet cet événement.
       // On lève le drapeau pour que App affiche l'écran « nouveau mot de passe ».
       if (event === 'PASSWORD_RECOVERY') {
@@ -92,6 +102,8 @@ export function AuthProvider({ children }) {
 
   const value = {
     user,
+    // Identifiant utilisé en jeu en ligne (compte ou session invité anonyme)
+    playerId: sessionUser?.id ?? null,
     profile,
     loading,
     isAuthenticated: !!user,

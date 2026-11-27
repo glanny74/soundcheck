@@ -46,7 +46,7 @@ const SAMPLE_MS = 8000
 const QUESTION_S = 15
 
 export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBackToLobby }) {
-  const { user } = useAuth()
+  const { user, playerId } = useAuth()
 
   const [room, setRoom] = useState(initialRoom)
   const [players, setPlayers] = useState([])
@@ -58,7 +58,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
   const [timeLeft, setTimeLeft] = useState(QUESTION_S)
   const [prepError, setPrepError] = useState('')
 
-  const isHost = user && room.host_id === user.id
+  const isHost = playerId && room.host_id === playerId
 
   const audioRef = useRef(null)
   const sampleTimerRef = useRef(null)
@@ -146,7 +146,8 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
       if (audioRef.current) audioRef.current.pause()
       if (!savedRef.current) {
         savedRef.current = true
-        saveMyOnlineGame({ room, players, userId: user?.id })
+        // Seuls les comptes ont un historique : un invité ne sauvegarde rien.
+        if (user) saveMyOnlineGame({ room, players, userId: user.id })
       }
       return
     }
@@ -174,7 +175,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
         .then((res) => {
           if (!res) return
           setResult(res)
-          if (res.winner_user_id === user?.id) playCorrect()
+          if (res.winner_user_id === playerId) playCorrect()
           else if (!res.winner_user_id) playWrong()
         })
         .catch(() => {})
@@ -543,7 +544,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
               <li
                 key={p.id}
                 className={`flex items-baseline gap-3 px-3 py-2 rounded-lg ${
-                  user && p.user_id === user.id ? 'bg-white/[0.04]' : ''
+                  playerId && p.user_id === playerId ? 'bg-white/[0.04]' : ''
                 }`}
               >
                 <span className="serif-italic text-accent-purple text-sm w-5">{i + 1}</span>

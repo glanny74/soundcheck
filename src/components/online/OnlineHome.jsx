@@ -1,26 +1,78 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
+import { useAuth } from '../../contexts/AuthContext'
+import { ensureGuestSession } from '../../supabase/auth'
 import { createRoom, joinRoom } from '../../realtime/roomService'
 import { pageTransition } from '../../utils/motion'
+
+// Clé localStorage : on se souvient du nom d'invité d'une visite à l'autre.
+const GUEST_NAME_KEY = 'sc_guest_name'
+const NAME_MIN = 2
+const NAME_MAX = 20
+
+function readSavedName() {
+  try {
+    return window.localStorage.getItem(GUEST_NAME_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function saveName(name) {
+  try {
+    window.localStorage.setItem(GUEST_NAME_KEY, name)
+  } catch {
+    // localStorage indisponible (navigation privée...) : pas grave
+  }
+}
 
 /*
   OnlineHome — porte d'entrée du multijoueur EN LIGNE.
   ---------------------------------------------------------------------------
   Deux actions : créer un salon (on devient l'hôte) ou en rejoindre un via son
-  code à 5 chiffres. Réservé aux utilisateurs connectés (le gating est fait en
-  amont dans App, ici on suppose qu'on a un compte).
+  code à 5 chiffres.
+
+  Ouvert aux comptes ET aux invités :
+   - un compte joue sous le pseudo de son profil ;
+   - un invité choisit d'abord son nom de joueur. Au moment de créer/rejoindre,
+     on lui ouvre une session anonyme Supabase (ensureGuestSession) : le serveur
+     a besoin d'un auth.uid() pour l'identifier dans le salon.
 */
 
 export default function OnlineHome({ onCreated, onJoined, onBack }) {
+  const { user, profile } = useAuth()
+  const isGuest = !user
+
+  const [guestName, setGuestName] = useState(readSavedName)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState('') // '' | 'create' | 'join'
+
+  // Vérifie le nom (invité) et prépare la session. Renvoie le nom à transmettre
+  // au serveur, undefined pour un compte, ou null si le nom n'est pas valide.
+  async function prepare() {
+    if (!isGuest) return undefined // un compte garde le pseudo de son profil
+
+    const name = guestName.trim()
+    if (name.length < NAME_MIN || name.length > NAME_MAX) {
+      setError(`Choisis un nom de joueur (${NAME_MIN} à ${NAME_MAX} caractères).`)
+      return null
+    }
+    saveName(name)
+    await ensureGuestSession()
+    return name
+  }
 
   async function handleCreate() {
     setError('')
     setLoading('create')
     try {
-      const room = await createRoom()
+      const name = await prepare()
+      if (name === null) {
+        setLoading('')
+        return
+      }
+      const room = await createRoom(name)
       onCreated(room)
     } catch (err) {
       setError(traduireErreur(err))
@@ -38,7 +90,12 @@ export default function OnlineHome({ onCreated, onJoined, onBack }) {
     }
     setLoading('join')
     try {
-      const room = await joinRoom(clean)
+      const name = await prepare()
+      if (name === null) {
+        setLoading('')
+        return
+      }
+      const room = await joinRoom(clean, name)
       onJoined(room)
     } catch (err) {
       setError(traduireErreur(err))
@@ -80,8 +137,41 @@ export default function OnlineHome({ onCreated, onJoined, onBack }) {
           partie existante.
         </p>
 
+        {/* Identité : champ de nom pour un invité, rappel du pseudo pour un compte */}
+        {isGuest ? (
+          <div className="mt-12 max-w-[420px]">
+            <label
+              htmlFor="guest-name"
+              className="block text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3"
+            >
+              Ton nom de joueur
+            </label>
+            <input
+              id="guest-name"
+              type="text"
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value.slice(0, NAME_MAX))}
+              placeholder="Ex : Max"
+              autoComplete="nickname"
+              className="w-full bg-transparent border-b border-white/10 focus:border-accent-green
+                         text-text-primary placeholder:text-text-tertiary text-2xl py-2
+                         font-display font-bold focus:outline-none transition-colors"
+            />
+            <p className="mt-3 text-xs text-text-tertiary">
+              Sans compte, tes parties ne sont pas enregistrées dans un historique.
+            </p>
+          </div>
+        ) : (
+          <p className="mt-12 text-sm text-text-secondary">
+            Tu joues en tant que{' '}
+            <span className="font-display font-bold text-text-primary">
+              {profile?.username || 'toi'}
+            </span>
+          </p>
+        )}
+
         {/* Créer */}
-        <div className="mt-12">
+        <div className="mt-10">
           <button
             onClick={handleCreate}
             disabled={!!loading}
@@ -138,6 +228,8 @@ function traduireErreur(err) {
   if (/introuvable/i.test(msg)) return 'Aucun salon avec ce code.'
   if (/déjà commencé/i.test(msg)) return 'Cette partie a déjà commencé.'
   if (/complet/i.test(msg)) return 'Ce salon est complet.'
-  if (/connexion requise/i.test(msg)) return 'Tu dois être connecté pour jouer en ligne.'
+  if (/anonymous sign-ins are disabled/i.test(msg))
+    return 'Le jeu en ligne sans compte est momentanément indisponible.'
+  if (/connexion requise/i.test(msg)) return 'Session introuvable, réessaie.'
   return msg
 }

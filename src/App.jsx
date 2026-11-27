@@ -157,7 +157,7 @@ function AppContent() {
   }
 
   // ---------- multijoueur en ligne ----------
-  // Réservé aux connectés (le bouton n'apparaît pas en mode invité).
+  // Ouvert aux comptes et aux invités (un invité choisit son nom dans OnlineHome).
   const goToOnline = () => setCurrentScreen(SCREENS.ONLINE_HOME)
 
   // Salon créé ou rejoint → on entre dans le lobby.
@@ -282,7 +282,7 @@ function AppContent() {
           <Home
             key="home"
             onStart={goToPlayerSetup}
-            onOnline={user ? goToOnline : null}
+            onOnline={goToOnline}
             onLogout={handleLogout}
             onProfile={goToProfile}
             onHistory={goToHistory}
@@ -290,8 +290,8 @@ function AppContent() {
           />
         )}
 
-        {/* === Zone MULTIJOUEUR EN LIGNE (connectés uniquement) === */}
-        {currentScreen === SCREENS.ONLINE_HOME && user && (
+        {/* === Zone MULTIJOUEUR EN LIGNE (comptes et invités) === */}
+        {currentScreen === SCREENS.ONLINE_HOME && (user || isGuest) && (
           <OnlineHome
             key="online_home"
             onCreated={handleRoomReady}
@@ -300,7 +300,7 @@ function AppContent() {
           />
         )}
 
-        {currentScreen === SCREENS.LOBBY && user && currentRoom && (
+        {currentScreen === SCREENS.LOBBY && (user || isGuest) && currentRoom && (
           <Lobby
             key="lobby"
             room={currentRoom}
@@ -310,7 +310,7 @@ function AppContent() {
           />
         )}
 
-        {currentScreen === SCREENS.ONLINE_GAME && user && currentRoom && (
+        {currentScreen === SCREENS.ONLINE_GAME && (user || isGuest) && currentRoom && (
           <OnlineGame
             key="online_game"
             room={currentRoom}

@@ -115,9 +115,9 @@ const POPULAR_ANIME = [
 // connus). Au-delà = Intermédiaire (toute la liste).
 const EASY_COUNT = 70
 
-// Nombre d'animes piochés par partie (assez pour 15 manches, sans surcharger
-// le réseau, et varié d'une partie à l'autre).
-const PICK_PER_GAME = 24
+// Nombre d'animes piochés par partie : assez pour 30 manches même si quelques
+// requêtes échouent, tout en restant sous le rate limit (~90 req/min).
+const PICK_PER_GAME = 36
 
 const SLUG_INCLUDE =
   'images,animethemes.song,animethemes.animethemeentries.videos.audio'
