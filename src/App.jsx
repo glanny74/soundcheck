@@ -8,6 +8,7 @@ import Register from './components/auth/Register'
 import ForgotPassword from './components/auth/ForgotPassword'
 import ResetPassword from './components/auth/ResetPassword'
 import Home from './components/Home'
+import LogoSymbol from './components/ui/LogoSymbol'
 import PlayerSetup from './components/PlayerSetup'
 import ModeSelect from './components/ModeSelect'
 import Game from './components/Game'
@@ -381,9 +382,7 @@ function LoadingScreen() {
       transition={{ duration: 0.4 }}
       className="min-h-screen bg-bg-primary flex flex-col items-center justify-center text-center px-6"
     >
-      <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3">
-        SoundCheck
-      </p>
+      <LogoSymbol className="h-8 w-8 mb-4" />
       <h2 className="font-display font-bold text-4xl tracking-tight">
         Initialisation
         <span className="serif-italic text-accent-green">.</span>

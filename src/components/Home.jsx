@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import HowToPlay from './HowToPlay'
+import LogoSymbol from './ui/LogoSymbol'
 import UserMenu from './ui/UserMenu'
 import {
   EASE_OUT,
@@ -16,10 +17,8 @@ import {
   espace négatif à droite (col 8-12) qui accueille un label "Vol. 01 / 2026"
   pour évoquer la une d'un magazine.
 
-  Le titre est composé en bloc empilé :
-      Sound          (gradient vert→violet)
-      blind test.    (italique serif, plus petit, légèrement décalé)
-      Check          (blanc)
+  Le titre est le logo vertical (public/logo/soundcheck-logo-vertical.svg),
+  le bandeau du haut affiche le symbole seul.
 
   Le CTA n'est plus un gros bouton plein — c'est un lien stylé éditorial
   avec underline tracé au hover et flèche qui glisse.
@@ -80,15 +79,10 @@ export default function Home({
         animate="animate"
         className="relative z-20 px-4 sm:px-10 pt-6 sm:pt-8 flex items-start justify-between gap-4"
       >
-        <motion.p
-          variants={fadeUpChild}
-          className="text-xs uppercase tracking-[0.3em] text-text-tertiary"
-        >
-          SoundCheck —{' '}
-          <span className="serif-italic normal-case tracking-normal text-text-secondary">
-            le blind test
-          </span>
-        </motion.p>
+        <motion.div variants={fadeUpChild} className="flex items-center gap-3">
+          <LogoSymbol />
+          <span className="serif-italic text-sm text-text-secondary">le blind test</span>
+        </motion.div>
 
         {/* Menu utilisateur (avatar + dropdown au clic). On lui passe aussi
             onHelp pour exposer "Comment jouer ?" depuis n'importe quelle
@@ -108,27 +102,18 @@ export default function Home({
       <div className="relative z-10 px-4 sm:px-10 mt-10 sm:mt-20 grid grid-cols-12 gap-6 flex-1">
         {/* Bloc gauche : titre + description + CTA */}
         <div className="col-span-12 lg:col-span-8">
-          {/* Titre empilé, démesuré, mélange display + italique serif */}
-          <motion.h1
-            initial={{ opacity: 0, y: 80 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 1, ease: EASE_OUT, delay: 0.1 }}
-            className="font-display font-extrabold text-text-primary
-                       leading-[0.85] tracking-[-0.04em]
-                       text-[72px] sm:text-[140px] lg:text-[180px] xl:text-[200px]"
-          >
-            <span className="block bg-gradient-to-br from-accent-green via-accent-green to-accent-purple bg-clip-text text-transparent">
-              Sound
-            </span>
-            <span
-              className="block serif-italic text-text-secondary
-                         text-[28px] sm:text-[56px] lg:text-[72px]
-                         leading-none mt-2 sm:mt-4 ml-[6%] sm:ml-[8%]"
-            >
-              le blind test.
-            </span>
-            <span className="block text-text-primary -mt-1">Check</span>
-          </motion.h1>
+          {/* Logo vertical (symbole au-dessus du texte), même entrée
+              que l'ancien titre : montée + fondu */}
+          <h1>
+            <motion.img
+              src="/logo/soundcheck-logo-vertical.svg"
+              alt="SoundCheck"
+              initial={{ opacity: 0, y: 80 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 1, ease: EASE_OUT, delay: 0.1 }}
+              className="w-56 sm:w-80 lg:w-[420px] h-auto"
+            />
+          </h1>
 
           {/* Description : courte, max-width restreint pour le rythme editorial */}
           <motion.p

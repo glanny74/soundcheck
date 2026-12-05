@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import LogoSymbol from '../ui/LogoSymbol'
 import {
   EASE_OUT,
   fadeUpChild,
@@ -60,15 +61,13 @@ export default function AuthLayout({
       >
         {/* Colonne gauche : titre éditorial */}
         <div className="col-span-12 lg:col-span-6">
-          <motion.p
+          <motion.div
             variants={fadeUpChild}
-            className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary mb-6"
+            className="flex items-center gap-3 mb-6"
           >
-            SoundCheck —{' '}
-            <span className="serif-italic normal-case tracking-normal text-text-secondary">
-              {step}
-            </span>
-          </motion.p>
+            <LogoSymbol />
+            <span className="serif-italic text-sm text-text-secondary">{step}</span>
+          </motion.div>
 
           <motion.h1
             variants={fadeUpChild}

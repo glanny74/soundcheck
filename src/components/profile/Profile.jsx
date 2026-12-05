@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import LogoSymbol from '../ui/LogoSymbol'
 import { useAuth } from '../../hooks/useAuth'
 import { toDate } from '../../supabase/db'
 import {
@@ -70,15 +71,13 @@ export default function Profile({ onBack, onStart }) {
         </button>
 
         {/* Titre */}
-        <motion.p
+        <motion.div
           variants={fadeUpChild}
-          className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary mb-4"
+          className="flex items-center gap-3 mb-4"
         >
-          SoundCheck —{' '}
-          <span className="serif-italic normal-case tracking-normal text-text-secondary">
-            fiche personnelle
-          </span>
-        </motion.p>
+          <LogoSymbol />
+          <span className="serif-italic text-sm text-text-secondary">fiche personnelle</span>
+        </motion.div>
 
         <motion.h1
           variants={fadeUpChild}

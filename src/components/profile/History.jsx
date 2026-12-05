@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import LogoSymbol from '../ui/LogoSymbol'
 import { useState } from 'react'
 import { toDate } from '../../supabase/db'
 import { useAuth } from '../../hooks/useAuth'
@@ -55,15 +56,13 @@ export default function History({ onBack }) {
         </button>
 
         {/* Titre */}
-        <motion.p
+        <motion.div
           variants={fadeUpChild}
-          className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary mb-4"
+          className="flex items-center gap-3 mb-4"
         >
-          SoundCheck —{' '}
-          <span className="serif-italic normal-case tracking-normal text-text-secondary">
-            archives
-          </span>
-        </motion.p>
+          <LogoSymbol />
+          <span className="serif-italic text-sm text-text-secondary">archives</span>
+        </motion.div>
 
         <motion.h1
           variants={fadeUpChild}

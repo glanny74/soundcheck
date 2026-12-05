@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import LogoSymbol from '../ui/LogoSymbol'
 import {
   EASE_OUT,
   fadeUpChild,
@@ -39,15 +40,13 @@ export default function Welcome({ onLogin, onRegister, onGuest }) {
         animate="animate"
         className="relative z-10 flex-1 px-4 sm:px-10 pt-8 sm:pt-12 pb-12"
       >
-        <motion.p
+        <motion.div
           variants={fadeUpChild}
-          className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary"
+          className="flex items-center gap-3"
         >
-          SoundCheck —{' '}
-          <span className="serif-italic normal-case tracking-normal text-text-secondary">
-            le blind test
-          </span>
-        </motion.p>
+          <LogoSymbol />
+          <span className="serif-italic text-sm text-text-secondary">le blind test</span>
+        </motion.div>
 
         <motion.h1
           initial={{ opacity: 0, y: 60 }}

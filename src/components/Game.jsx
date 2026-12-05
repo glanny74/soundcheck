@@ -13,6 +13,7 @@ import { buildQuestion, formatLabel } from '../utils/gameLogic'
 import { EASE_OUT, pageTransition } from '../utils/motion'
 import { playCorrect, playTick, playWrong } from '../utils/sounds'
 import Button from './ui/Button'
+import LogoSymbol from './ui/LogoSymbol'
 import GameOnboarding from './GameOnboarding'
 
 // Clé localStorage utilisée pour ne montrer l'onboarding qu'au premier passage.
@@ -604,13 +605,7 @@ export default function Game({ players, config, onFinish }) {
           </p>
         </div>
 
-        <p className="text-right text-[10px] uppercase tracking-[0.3em] text-text-tertiary">
-          SoundCheck
-          <br />
-          <span className="serif-italic normal-case tracking-normal text-text-secondary">
-            blind test
-          </span>
-        </p>
+        <LogoSymbol />
       </header>
 
       {/* === Zone principale : grille 12 cols asymétrique === */}
@@ -816,9 +811,7 @@ function CenteredMessage({ title, subtitle, action }) {
       {...pageTransition}
       className="min-h-screen flex flex-col items-center justify-center px-6 text-center"
     >
-      <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3">
-        SoundCheck
-      </p>
+      <LogoSymbol className="h-8 w-8 mb-4" />
       <h2 className="font-display font-bold text-5xl mb-3 tracking-tight">
         {title}
         <span className="serif-italic text-accent-purple">.</span>
