@@ -5,6 +5,8 @@ import {
   AVAILABLE_LANGUAGES,
   searchArtist,
 } from '../services/deezerApi'
+import { prefetchTrackPool } from '../services/trackPool'
+import { PLAYABLE_MODES, ROUNDS_OPTIONS } from '../utils/gameRules'
 import {
   EASE_OUT,
   fadeUpChild,
@@ -13,79 +15,18 @@ import {
 } from '../utils/motion'
 
 /*
-  Écran ModeSelect V2 — editorial magazine.
+  Écran ModeSelect — étape 2 sur 3.
   ===========================================================================
-  - Titre "02 / Choisissez un mode" avec "Choisissez" en italique serif
-  - Grille asymétrique des 4 modes (taille variable selon importance) :
-      * Artiste solo : grande, en haut-gauche (col-span-7, row-span-2)
-      * Multi-artistes : moyenne, haut-droite (col-span-5)
-      * Par genre : moyenne, milieu-droite (col-span-5)
-      * Aléatoire : pleine largeur en bas, hauteur réduite
-  - Chaque carte : numéro Instrument Serif géant en fond (01, 02, 03, 04)
-  - Bloc config sous les cartes (slide-down, bordure top colorée)
-  - Segmented control iOS pour le nombre de manches (capsule qui glisse)
-  - CTA "Démarrer →" en bas à droite, style éditorial
+  - Liste des modes (utils/gameRules.js) : cartes compactes, la couleur du
+    mode n'apparaît que sur sa pastille ; la sélection est en vert.
+  - Bloc de réglages du mode sous la liste (artistes, genre, difficulté)
+  - Nombre de manches
+  - Bouton « Démarrer » collé en bas de l'écran sur téléphone
+  - `initialConfig` : réglages de la partie précédente (bouton « Rejouer »),
+    pré-sélectionnés pour relancer en un clic
+  - Dès que les réglages sont complets, les titres se préchargent
+    (services/trackPool.js) pour que la partie démarre sans attente
 */
-
-const MODES = [
-  {
-    id: 'artist',
-    number: '01',
-    label: 'Artiste solo',
-    description: 'Tous les titres viennent d\'un seul artiste.',
-    accent: 'purple',
-    bg: 'bg-accent-purple/10',
-    hoverBg: 'hover:bg-accent-purple/15',
-    border: 'border-accent-purple',
-    text: 'text-accent-purple',
-  },
-  {
-    id: 'multi',
-    number: '02',
-    label: 'Multi-artistes',
-    description: 'Mélange plusieurs catalogues.',
-    accent: 'blue',
-    bg: 'bg-accent-blue/10',
-    hoverBg: 'hover:bg-accent-blue/15',
-    border: 'border-accent-blue',
-    text: 'text-accent-blue',
-  },
-  {
-    id: 'genre',
-    number: '03',
-    label: 'Par genre',
-    description: 'Un style musical, une langue.',
-    accent: 'pink',
-    bg: 'bg-accent-pink/10',
-    hoverBg: 'hover:bg-accent-pink/15',
-    border: 'border-accent-pink',
-    text: 'text-accent-pink',
-  },
-  {
-    id: 'random',
-    number: '04',
-    label: 'Aléatoire',
-    description: 'Surprise totale.',
-    accent: 'green',
-    bg: 'bg-accent-green/10',
-    hoverBg: 'hover:bg-accent-green/15',
-    border: 'border-accent-green',
-    text: 'text-accent-green',
-  },
-  {
-    id: 'otaku',
-    number: '05',
-    label: 'Otaku',
-    description: 'Openings d\'anime — devine la série.',
-    accent: 'otaku',
-    bg: 'bg-accent-otaku/10',
-    hoverBg: 'hover:bg-accent-otaku/15',
-    border: 'border-accent-otaku',
-    text: 'text-accent-otaku',
-  },
-]
-
-const ROUNDS_OPTIONS = [10, 20, 30]
 
 // Niveaux de difficulté du mode Otaku (réservoir d'animes de plus en plus large).
 const OTAKU_DIFFICULTIES = [
@@ -102,34 +43,42 @@ const OTAKU_DIFFICULTIES = [
   },
 ]
 
-export default function ModeSelect({ onStart, onBack }) {
-  const [mode, setMode] = useState(null)
-  const [rounds, setRounds] = useState(10)
+// Message d'erreur si la config est incomplète, null si on peut lancer.
+function configError({ mode, artists, genre }) {
+  if (!mode) return 'Choisis un mode de jeu.'
+  if (mode === 'artist' && artists.length !== 1) return 'Choisis un artiste pour ce mode.'
+  if (mode === 'multi' && artists.length < 2) return 'Sélectionne au moins 2 artistes.'
+  if (mode === 'genre' && !genre) return 'Choisis un genre.'
+  return null
+}
+
+export default function ModeSelect({ onStart, onBack, initialConfig = null }) {
+  const [mode, setMode] = useState(initialConfig?.mode ?? null)
+  const [rounds, setRounds] = useState(initialConfig?.totalRounds ?? ROUNDS_OPTIONS[0])
 
   const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState([])
   const [searching, setSearching] = useState(false)
 
-  const [selectedArtists, setSelectedArtists] = useState([])
-  const [selectedGenre, setSelectedGenre] = useState(null)
-  const [selectedLanguage, setSelectedLanguage] = useState('all')
+  const [selectedArtists, setSelectedArtists] = useState(initialConfig?.artists ?? [])
+  const [selectedGenre, setSelectedGenre] = useState(initialConfig?.genre ?? null)
+  const [selectedLanguage, setSelectedLanguage] = useState(initialConfig?.language ?? 'all')
   // Difficulté du mode Otaku (taille/obscurité du réservoir d'animes).
-  const [selectedDifficulty, setSelectedDifficulty] = useState('easy')
+  const [selectedDifficulty, setSelectedDifficulty] = useState(
+    initialConfig?.difficulty ?? 'easy'
+  )
 
   const [error, setError] = useState('')
 
-  // Ref sur le bloc de config (slide-down sous la grille de modes). Sert à
-  // scroller automatiquement dessus quand l'utilisateur choisit un mode :
-  // sans ça, sur mobile le bloc apparaît hors-écran et on a l'impression
-  // qu'il ne se passe rien.
+  // Ref sur le bloc de config (sous la liste des modes). Sert à scroller
+  // dessus quand l'utilisateur choisit un mode : sans ça, sur mobile le
+  // bloc apparaît hors-écran et on a l'impression qu'il ne se passe rien.
   const configRef = useRef(null)
+  // Pas de scroll automatique pour un mode pré-sélectionné (« Rejouer »).
+  const userPickedRef = useRef(false)
 
-  // Auto-scroll vers le bloc config dès qu'un mode est sélectionné. On
-  // attend 200ms pour laisser l'animation slide-down démarrer (height: 0
-  // → auto sur 500ms côté Framer Motion). Le scroll smooth (~600ms)
-  // se chevauche élégamment avec le reste de l'animation.
   useEffect(() => {
-    if (!mode || !configRef.current) return
+    if (!mode || !configRef.current || !userPickedRef.current) return
     const timer = setTimeout(() => {
       configRef.current?.scrollIntoView({
         behavior: 'smooth',
@@ -138,6 +87,33 @@ export default function ModeSelect({ onStart, onBack }) {
     }, 200)
     return () => clearTimeout(timer)
   }, [mode])
+
+  const config = {
+    mode,
+    totalRounds: rounds,
+    artists: selectedArtists,
+    genre: selectedGenre,
+    language: selectedLanguage,
+    difficulty: selectedDifficulty,
+  }
+  const incomplete = configError(config)
+
+  // Préchargement des titres dès que les réglages sont complets. Petit délai
+  // pour ne pas lancer de requêtes à chaque clic quand on hésite.
+  const configKey = JSON.stringify([
+    mode,
+    selectedArtists.map((a) => a.id),
+    selectedGenre,
+    selectedLanguage,
+    selectedDifficulty,
+  ])
+  useEffect(() => {
+    if (incomplete) return
+    const timer = setTimeout(() => prefetchTrackPool(config), 400)
+    return () => clearTimeout(timer)
+    // configKey résume les champs de config qui changent le pool
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configKey, incomplete])
 
   // Recherche d'artiste avec debounce 350ms
   useEffect(() => {
@@ -164,6 +140,8 @@ export default function ModeSelect({ onStart, onBack }) {
   }, [query, mode])
 
   const handleModeChange = (newMode) => {
+    if (newMode === mode) return
+    userPickedRef.current = true
     setMode(newMode)
     setQuery('')
     setSearchResults([])
@@ -192,154 +170,59 @@ export default function ModeSelect({ onStart, onBack }) {
   }
 
   const handleStart = () => {
-    if (!mode) {
-      setError('Choisis un mode de jeu.')
+    if (incomplete) {
+      setError(incomplete)
       return
     }
-    if (mode === 'artist' && selectedArtists.length !== 1) {
-      setError('Choisis un artiste pour ce mode.')
-      return
-    }
-    if (mode === 'multi' && selectedArtists.length < 2) {
-      setError('Sélectionne au moins 2 artistes.')
-      return
-    }
-    if (mode === 'genre' && !selectedGenre) {
-      setError('Choisis un genre.')
-      return
-    }
-
-    onStart({
-      mode,
-      totalRounds: rounds,
-      artists: selectedArtists,
-      genre: selectedGenre,
-      language: selectedLanguage,
-      difficulty: selectedDifficulty,
-    })
+    onStart(config)
   }
-
-  const currentMode = MODES.find((m) => m.id === mode)
 
   return (
     <motion.main
       key="mode_select"
       {...pageTransition}
-      className="relative min-h-screen w-full overflow-hidden px-4 sm:px-10 py-6 sm:py-8"
+      className="relative min-h-screen w-full px-4 sm:px-10 pt-6 sm:pt-8"
     >
-      <div
-        className="pointer-events-none absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full bg-accent-pink/15 blur-[120px] animate-drift"
-        aria-hidden="true"
-      />
-
       {/* === Header === */}
-      <header className="relative z-10 flex items-start justify-between gap-6">
+      <header className="relative z-10 flex items-center justify-between gap-6">
         <button onClick={onBack} className="btn-back">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
           Retour
         </button>
-
-        <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.3em]">
-          <span className="text-text-secondary">01</span>
-          <span className="text-text-tertiary">—</span>
-          <span className="serif-italic normal-case tracking-normal text-accent-pink">
-            02
-          </span>
-          <span className="text-text-tertiary">—</span>
-          <span className="text-text-tertiary">03</span>
-        </div>
+        <p className="label text-text-tertiary">Étape 2 sur 3</p>
       </header>
 
       {/* === Titre === */}
+      <motion.h1
+        variants={fadeUpChild}
+        initial="initial"
+        animate="animate"
+        className="relative z-10 mt-8 sm:mt-10 font-display font-extrabold leading-[0.9] tracking-[-0.03em]
+                   text-[44px] sm:text-[72px] lg:text-[96px]"
+      >
+        <span className="serif-italic text-accent-green">Choisis</span>{' '}
+        <span className="text-text-primary">un mode.</span>
+      </motion.h1>
+
+      {/* === Liste des modes === */}
       <motion.div
         variants={staggerContainer}
         initial="initial"
         animate="animate"
-        className="relative z-10 mt-10"
+        className="relative z-10 mt-8 sm:mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
       >
-        <motion.p
-          variants={fadeUpChild}
-          className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary mb-4"
-        >
-          Étape{' '}
-          <span className="serif-italic normal-case tracking-normal text-text-secondary">
-            02
-          </span>{' '}
-          sur 03
-        </motion.p>
-
-        <motion.h1
-          variants={fadeUpChild}
-          className="font-display font-extrabold leading-[0.85] tracking-[-0.04em]
-                     text-[44px] sm:text-[88px] lg:text-[120px]"
-        >
-          <span className="serif-italic text-accent-pink">Choisissez</span>{' '}
-          <br className="sm:hidden" />
-          <span className="text-text-primary">un mode.</span>
-        </motion.h1>
+        {PLAYABLE_MODES.map((m) => (
+          <ModeCard
+            key={m.id}
+            variants={fadeUpChild}
+            mode={m}
+            selected={mode === m.id}
+            onClick={() => handleModeChange(m.id)}
+          />
+        ))}
       </motion.div>
 
-      {/* === Grille asymétrique des 4 modes === */}
-      <motion.div
-        variants={staggerContainer}
-        initial="initial"
-        animate="animate"
-        className="relative z-10 mt-12 grid grid-cols-12 gap-4 sm:gap-5"
-      >
-        {/* Artiste solo : grande, haut-gauche */}
-        <ModeCard
-          variants={fadeUpChild}
-          mode={MODES[0]}
-          selected={mode === 'artist'}
-          onClick={() => handleModeChange('artist')}
-          className="col-span-12 sm:col-span-7 row-span-2 min-h-[180px] sm:min-h-[280px]"
-          numberSize="text-[140px] sm:text-[260px]"
-        />
-
-        {/* Multi-artistes : moyenne, haut-droite */}
-        <ModeCard
-          variants={fadeUpChild}
-          mode={MODES[1]}
-          selected={mode === 'multi'}
-          onClick={() => handleModeChange('multi')}
-          className="col-span-12 sm:col-span-5 min-h-[130px] sm:min-h-[140px]"
-          numberSize="text-[110px] sm:text-[180px]"
-        />
-
-        {/* Genre : moyenne, milieu-droite */}
-        <ModeCard
-          variants={fadeUpChild}
-          mode={MODES[2]}
-          selected={mode === 'genre'}
-          onClick={() => handleModeChange('genre')}
-          className="col-span-12 sm:col-span-5 min-h-[130px] sm:min-h-[140px]"
-          numberSize="text-[110px] sm:text-[180px]"
-        />
-
-        {/* Aléatoire : demi-largeur, bas-gauche */}
-        <ModeCard
-          variants={fadeUpChild}
-          mode={MODES[3]}
-          selected={mode === 'random'}
-          onClick={() => handleModeChange('random')}
-          className="col-span-12 sm:col-span-6 min-h-[110px]"
-          numberSize="text-[100px] sm:text-[160px]"
-          horizontal
-        />
-
-        {/* Otaku : demi-largeur, bas-droite */}
-        <ModeCard
-          variants={fadeUpChild}
-          mode={MODES[4]}
-          selected={mode === 'otaku'}
-          onClick={() => handleModeChange('otaku')}
-          className="col-span-12 sm:col-span-6 min-h-[110px]"
-          numberSize="text-[100px] sm:text-[160px]"
-          horizontal
-        />
-      </motion.div>
-
-      {/* === Bloc config (slide-down avec bordure top colorée) === */}
+      {/* === Bloc réglages du mode === */}
       <AnimatePresence mode="wait">
         {mode && (
           <motion.div
@@ -348,12 +231,10 @@ export default function ModeSelect({ onStart, onBack }) {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.5, ease: EASE_OUT }}
-            className="relative z-10 mt-10 overflow-hidden scroll-mt-6"
+            transition={{ duration: 0.4, ease: EASE_OUT }}
+            className="relative z-10 mt-8 overflow-hidden scroll-mt-6"
           >
-            <div
-              className={`border-t-2 ${currentMode.border} pt-8`}
-            >
+            <div className="border-t border-white/10 pt-8">
               {(mode === 'artist' || mode === 'multi') && (
                 <ArtistPicker
                   mode={mode}
@@ -364,7 +245,6 @@ export default function ModeSelect({ onStart, onBack }) {
                   selected={selectedArtists}
                   onSelect={handleSelectArtist}
                   onRemove={handleRemoveArtist}
-                  accentColor={currentMode.text}
                 />
               )}
 
@@ -378,49 +258,32 @@ export default function ModeSelect({ onStart, onBack }) {
               )}
 
               {mode === 'random' && (
-                <p className="text-text-secondary text-sm">
-                  <span className="serif-italic">Aucun paramètre.</span> On
-                  pioche dans un large éventail de titres populaires.
+                <p className="text-text-secondary text-base">
+                  Aucun réglage : on pioche dans un large éventail de titres populaires.
                 </p>
               )}
 
               {mode === 'otaku' && (
                 <div>
                   <h3 className="font-display font-bold text-2xl mb-2">
-                    Devine l'{' '}
-                    <span className="serif-italic text-accent-otaku">anime</span>.
+                    Ta <span className="serif-italic text-text-secondary">difficulté</span>.
                   </h3>
-                  <p className="text-sm text-text-secondary mb-6">
-                    On te fait écouter un opening — à toi de retrouver la série
-                    dont il provient. Choisis ta{' '}
-                    <span className="serif-italic">difficulté</span> selon ton
-                    niveau d'otaku.
+                  <p className="text-base text-text-secondary mb-5">
+                    On te fait écouter un opening : à toi de retrouver la série.
                   </p>
 
                   <div className="flex flex-wrap gap-2">
-                    {OTAKU_DIFFICULTIES.map((d) => {
-                      const active = selectedDifficulty === d.id
-                      return (
-                        <button
-                          key={d.id}
-                          type="button"
-                          onClick={() => setSelectedDifficulty(d.id)}
-                          className={`
-                            px-5 py-2 rounded-full text-sm font-medium transition-all cursor-pointer
-                            ${
-                              active
-                                ? 'bg-accent-otaku text-white border border-accent-otaku'
-                                : 'bg-bg-elevated text-text-secondary hover:bg-bg-card border border-white/10'
-                            }
-                          `}
-                          title={d.hint}
-                        >
-                          {d.label}
-                        </button>
-                      )
-                    })}
+                    {OTAKU_DIFFICULTIES.map((d) => (
+                      <Pill
+                        key={d.id}
+                        active={selectedDifficulty === d.id}
+                        onClick={() => setSelectedDifficulty(d.id)}
+                      >
+                        {d.label}
+                      </Pill>
+                    ))}
                   </div>
-                  <p className="mt-3 text-xs text-text-tertiary">
+                  <p className="mt-3 text-sm text-text-tertiary">
                     {OTAKU_DIFFICULTIES.find((d) => d.id === selectedDifficulty)?.hint}
                   </p>
                 </div>
@@ -430,45 +293,33 @@ export default function ModeSelect({ onStart, onBack }) {
         )}
       </AnimatePresence>
 
-      {/* === Sélecteur de manches (segmented control iOS) === */}
-      <motion.div
-        variants={fadeUpChild}
-        initial="initial"
-        animate="animate"
-        transition={{ delay: 0.3 }}
-        className="relative z-10 mt-12"
-      >
-        <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-4">
-          Nombre de manches
-        </p>
+      {/* === Nombre de manches === */}
+      <div className="relative z-10 mt-10">
+        <p className="label text-text-tertiary mb-4">Nombre de manches</p>
         <SegmentedControl
+          layoutId="rounds-capsule"
           options={ROUNDS_OPTIONS}
           value={rounds}
           onChange={setRounds}
           renderOption={(n) => (
-            <>
-              <span className="font-display font-bold text-2xl tabular-nums">
-                {n}
-              </span>
-              <span className="serif-italic text-text-tertiary text-sm ml-1.5">
-                manches
-              </span>
-            </>
+            <span className="font-display font-bold text-2xl tabular-nums">{n}</span>
           )}
         />
-      </motion.div>
+      </div>
 
-      {/* === Erreur + CTA === */}
-      <div className="relative z-10 mt-10 flex flex-col sm:flex-row justify-between items-center gap-6 pb-8">
-        {error ? (
-          <p className="text-danger text-sm">
-            <span className="serif-italic">erreur —</span> {error}
-          </p>
-        ) : (
-          <div />
+      {/* === Erreur + CTA — collé en bas de l'écran sur téléphone === */}
+      <div
+        className="sticky bottom-0 z-20 -mx-4 sm:mx-0 mt-10 px-4 sm:px-0 py-4 sm:pb-10
+                   bg-bg-primary/95 border-t border-white/10 sm:border-0 sm:bg-transparent
+                   flex flex-col sm:flex-row sm:justify-end items-stretch sm:items-center gap-3"
+      >
+        {error && incomplete && (
+          <p className="text-danger text-base sm:mr-auto">{incomplete}</p>
         )}
-
-        <button onClick={handleStart} className="btn-primary bg-accent-green text-bg-primary">
+        <button
+          onClick={handleStart}
+          className="btn-primary bg-accent-green text-bg-primary w-full sm:w-auto"
+        >
           Démarrer la partie
         </button>
       </div>
@@ -480,76 +331,68 @@ export default function ModeSelect({ onStart, onBack }) {
 /* SOUS-COMPOSANTS                                               */
 /* ============================================================ */
 
-/* ----- Carte de mode : grand numéro italique en fond ----- */
-function ModeCard({
-  mode,
-  selected,
-  onClick,
-  className = '',
-  numberSize,
-  horizontal = false,
-  variants,
-}) {
+/* ----- Carte de mode : pastille de couleur + nom + description ----- */
+function ModeCard({ mode, selected, onClick, variants }) {
   return (
     <motion.button
       variants={variants}
       onClick={onClick}
       type="button"
+      aria-pressed={selected}
       className={`
-        group relative overflow-hidden text-left cursor-pointer
-        rounded-2xl p-6 sm:p-8
-        border transition-all duration-500
-        ${className}
+        flex items-center gap-4 text-left cursor-pointer
+        rounded-2xl p-4 sm:p-5 min-h-[76px] border transition-colors
         ${
           selected
-            ? `${mode.bg} ${mode.border} border-2`
-            : `bg-bg-card ${mode.hoverBg} border-white/5 hover:border-white/15`
+            ? 'bg-accent-green/10 border-accent-green'
+            : 'bg-bg-card border-white/5 hover:border-white/20'
         }
       `}
-      whileHover={{ scale: 1.01 }}
-      whileTap={{ scale: 0.99 }}
+      whileTap={{ scale: 0.98 }}
     >
-      {/* Grand numéro italique en fond, transparent */}
       <span
-        className={`
-          absolute serif-italic leading-none
-          ${numberSize}
-          ${horizontal ? '-right-8 -bottom-12' : '-right-8 -bottom-20'}
-          transition-colors duration-500 pointer-events-none
-          ${selected ? `${mode.text} opacity-30` : 'text-white/[0.05] group-hover:text-white/[0.08]'}
-        `}
+        className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center
+                    serif-italic text-lg text-bg-primary ${mode.dot}`}
         aria-hidden="true"
       >
-        {mode.number}
+        {Number(mode.number)}
       </span>
-
-      {/* Contenu */}
-      <div className={`relative ${horizontal ? 'flex items-center justify-between' : ''}`}>
-        <div>
-          <p
-            className={`text-[10px] uppercase tracking-[0.3em] mb-3 transition-colors ${
-              selected ? mode.text : 'text-text-tertiary'
-            }`}
-          >
-            Mode{' '}
-            <span className="serif-italic normal-case tracking-normal">
-              n°{mode.number}
-            </span>
-          </p>
-          <h3 className="font-display font-bold text-2xl sm:text-3xl text-text-primary leading-tight">
-            {mode.label}
-          </h3>
-          <p className="mt-2 text-sm text-text-secondary leading-relaxed max-w-[300px]">
-            {mode.description}
-          </p>
-        </div>
-      </div>
+      <span className="min-w-0">
+        <span className="block font-display font-bold text-xl text-text-primary leading-tight">
+          {mode.label}
+        </span>
+        <span className="block mt-0.5 text-sm sm:text-base text-text-secondary leading-snug">
+          {mode.description}
+        </span>
+      </span>
     </motion.button>
   )
 }
 
+/* ----- Pilule de choix (genre, difficulté) ----- */
+function Pill({ active, onClick, children, className = '' }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`
+        min-h-[44px] px-5 rounded-full text-base font-medium transition-colors cursor-pointer
+        ${
+          active
+            ? 'bg-accent-green text-bg-primary border border-accent-green'
+            : 'bg-bg-elevated text-text-secondary hover:text-text-primary border border-white/10'
+        }
+        ${className}
+      `}
+    >
+      {children}
+    </button>
+  )
+}
+
 /* ----- Segmented control style iOS avec capsule glissante ----- */
-function SegmentedControl({ options, value, onChange, renderOption }) {
+function SegmentedControl({ options, value, onChange, renderOption, layoutId }) {
   return (
     <div className="inline-flex bg-bg-elevated/60 backdrop-blur-sm border border-white/10 rounded-full p-1.5 gap-1">
       {options.map((opt) => {
@@ -559,17 +402,22 @@ function SegmentedControl({ options, value, onChange, renderOption }) {
             key={opt}
             type="button"
             onClick={() => onChange(opt)}
-            className="relative px-6 py-2.5 cursor-pointer"
+            aria-pressed={active}
+            className="relative min-h-[44px] px-5 sm:px-6 py-2 cursor-pointer"
           >
             {active && (
               <motion.span
-                layoutId="rounds-capsule"
-                className="absolute inset-0 bg-bg-card rounded-full border border-white/10"
+                layoutId={layoutId}
+                className="absolute inset-0 bg-accent-green rounded-full"
                 transition={{ type: 'spring', stiffness: 350, damping: 30 }}
                 aria-hidden="true"
               />
             )}
-            <span className="relative flex items-baseline">
+            <span
+              className={`relative flex items-baseline transition-colors ${
+                active ? 'text-bg-primary' : 'text-text-secondary'
+              }`}
+            >
               {renderOption ? renderOption(opt) : opt}
             </span>
           </button>
@@ -589,7 +437,6 @@ function ArtistPicker({
   selected,
   onSelect,
   onRemove,
-  accentColor,
 }) {
   const multi = mode === 'multi'
   return (
@@ -608,15 +455,15 @@ function ArtistPicker({
           </>
         )}
       </h3>
-      <p className="text-sm text-text-secondary mb-6">
+      <p className="text-base text-text-secondary mb-6">
         {multi
           ? 'Sélectionne au moins 2 artistes pour mélanger leurs catalogues.'
           : 'Tous les morceaux de la partie viendront de cet artiste.'}
       </p>
 
       {/* Input style ligne tracée (pas une boîte) */}
-      <div className="flex items-baseline gap-4 border-b border-white/10 pb-3 focus-within:border-accent-blue transition-colors">
-        <span className={`serif-italic ${accentColor} text-xl shrink-0`}>
+      <div className="flex items-baseline gap-4 border-b border-white/10 pb-3 focus-within:border-accent-green transition-colors">
+        <span className="serif-italic text-text-tertiary text-xl shrink-0">
           recherche
         </span>
         <input
@@ -657,7 +504,7 @@ function ArtistPicker({
       {/* Sélection */}
       {selected.length > 0 && (
         <div className="mt-8">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3">
+          <p className="label text-text-tertiary mb-3">
             Sélectionnés{' '}
             <span className="serif-italic normal-case tracking-normal">
               ({selected.length})
@@ -668,18 +515,18 @@ function ArtistPicker({
               <button
                 key={a.id}
                 onClick={() => onRemove(a.id)}
-                className="flex items-center gap-2 pl-1 pr-3 py-1
+                className="flex items-center gap-2 pl-1 pr-3 py-1 min-h-[44px]
                            bg-bg-elevated border border-white/10 rounded-full
-                           hover:border-accent-pink transition-colors cursor-pointer"
+                           hover:border-danger transition-colors cursor-pointer"
                 title="Cliquer pour retirer"
               >
                 <img
                   src={a.picture_small || a.picture}
                   alt=""
-                  className="w-7 h-7 rounded-full object-cover"
+                  className="w-9 h-9 rounded-full object-cover"
                 />
-                <span className="text-sm font-medium">{a.name}</span>
-                <span className="text-text-tertiary text-xs">×</span>
+                <span className="text-base font-medium">{a.name}</span>
+                <span className="text-text-tertiary text-base">×</span>
               </button>
             ))}
           </div>
@@ -703,10 +550,11 @@ function GenrePicker({
           Langue des{' '}
           <span className="serif-italic text-text-secondary">morceaux</span>.
         </h3>
-        <p className="text-sm text-text-secondary mb-5">
+        <p className="text-base text-text-secondary mb-5">
           Filtre les titres selon la langue principale.
         </p>
         <SegmentedControl
+          layoutId="language-capsule"
           options={AVAILABLE_LANGUAGES.map((l) => l.id)}
           value={selectedLanguage}
           onChange={onSelectLanguage}
@@ -722,30 +570,20 @@ function GenrePicker({
           Un{' '}
           <span className="serif-italic text-text-secondary">genre</span>.
         </h3>
-        <p className="text-sm text-text-secondary mb-5">
+        <p className="text-base text-text-secondary mb-5">
           Les titres seront piochés dans ce style musical.
         </p>
         <div className="flex flex-wrap gap-2">
-          {AVAILABLE_GENRES.map((g) => {
-            const active = selectedGenre === g
-            return (
-              <button
-                key={g}
-                type="button"
-                onClick={() => onSelectGenre(g)}
-                className={`
-                  px-5 py-2 rounded-full text-sm font-medium capitalize transition-all cursor-pointer
-                  ${
-                    active
-                      ? 'bg-accent-pink text-white border border-accent-pink'
-                      : 'bg-bg-elevated text-text-secondary hover:bg-bg-card border border-white/10'
-                  }
-                `}
-              >
-                {g}
-              </button>
-            )
-          })}
+          {AVAILABLE_GENRES.map((g) => (
+            <Pill
+              key={g}
+              active={selectedGenre === g}
+              onClick={() => onSelectGenre(g)}
+              className="capitalize"
+            >
+              {g}
+            </Pill>
+          ))}
         </div>
       </div>
     </div>

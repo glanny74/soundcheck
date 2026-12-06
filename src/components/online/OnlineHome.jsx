@@ -109,10 +109,6 @@ export default function OnlineHome({ onCreated, onJoined, onBack }) {
       {...pageTransition}
       className="relative min-h-screen w-full overflow-hidden px-4 sm:px-10 py-6 sm:py-8"
     >
-      <div
-        className="pointer-events-none absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full bg-accent-green/15 blur-[120px] animate-drift"
-        aria-hidden="true"
-      />
 
       <header className="relative z-10">
         <button onClick={onBack} className="btn-back">
@@ -122,7 +118,7 @@ export default function OnlineHome({ onCreated, onJoined, onBack }) {
       </header>
 
       <div className="relative z-10 mt-12 sm:mt-20 max-w-2xl">
-        <p className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary mb-4">
+        <p className="label text-text-tertiary mb-4">
           Multijoueur{' '}
           <span className="serif-italic normal-case tracking-normal text-text-secondary">
             en ligne
@@ -142,7 +138,7 @@ export default function OnlineHome({ onCreated, onJoined, onBack }) {
           <div className="mt-12 max-w-[420px]">
             <label
               htmlFor="guest-name"
-              className="block text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3"
+              className="block label text-text-tertiary mb-3"
             >
               Ton nom de joueur
             </label>
@@ -171,11 +167,11 @@ export default function OnlineHome({ onCreated, onJoined, onBack }) {
         )}
 
         {/* Créer */}
-        <div className="mt-10">
+        <div className="mt-10 max-w-[420px]">
           <button
             onClick={handleCreate}
             disabled={!!loading}
-            className="btn-primary bg-accent-green text-bg-primary"
+            className="btn-primary bg-accent-green text-bg-primary w-full sm:w-auto"
           >
             {loading === 'create' ? 'Création…' : 'Créer un salon'}
           </button>
@@ -184,29 +180,31 @@ export default function OnlineHome({ onCreated, onJoined, onBack }) {
         {/* Séparateur */}
         <div className="my-10 flex items-center gap-4 max-w-[420px]">
           <div className="flex-1 h-px bg-white/10" />
-          <span className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary">ou</span>
+          <span className="label text-text-tertiary">ou</span>
           <div className="flex-1 h-px bg-white/10" />
         </div>
 
         {/* Rejoindre */}
         <form onSubmit={handleJoin} className="max-w-[420px]">
-          <label className="block text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3">
+          <label className="block label text-text-tertiary mb-3">
             Rejoindre avec un code
           </label>
-          <div className="flex items-end gap-4 border-b border-white/10 pb-3 focus-within:border-accent-green transition-colors">
+          {/* Sur téléphone, le bouton passe sous le champ (sinon il déborde) */}
+          <div className="flex flex-col sm:flex-row sm:items-end gap-4">
             <input
               type="text"
               inputMode="numeric"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 5))}
               placeholder="• • • • •"
-              className="flex-1 bg-transparent text-text-primary placeholder:text-text-tertiary
+              className="min-w-0 w-full sm:flex-1 bg-transparent text-text-primary placeholder:text-text-tertiary
+                         border-b border-white/10 focus:border-accent-green transition-colors
                          text-3xl tracking-[0.4em] py-2 focus:outline-none font-display font-bold"
             />
             <button
               type="submit"
               disabled={!!loading}
-              className="btn-primary bg-accent-green text-bg-primary shrink-0"
+              className="btn-primary bg-accent-green text-bg-primary shrink-0 w-full sm:w-auto"
             >
               {loading === 'join' ? 'Connexion…' : 'Rejoindre'}
             </button>
@@ -214,9 +212,7 @@ export default function OnlineHome({ onCreated, onJoined, onBack }) {
         </form>
 
         {error && (
-          <p className="mt-6 text-danger text-sm">
-            <span className="serif-italic">erreur —</span> {error}
-          </p>
+          <p className="mt-6 text-danger text-base">{error}</p>
         )}
       </div>
     </motion.main>

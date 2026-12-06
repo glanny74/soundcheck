@@ -2,18 +2,20 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { saveGame } from '../supabase/db'
 import { useAuth } from '../hooks/useAuth'
+import { takeTrackPool } from '../services/trackPool'
+import { attachAnalyser, crossOriginFor } from '../utils/audioAnalyser'
+import { buildQuestion } from '../utils/gameLogic'
 import {
-  getArtistTopTracks,
-  getMultiArtistsTracks,
-  getRandomTracks,
-  getTracksByGenre,
-} from '../services/deezerApi'
-import { getAnimeOpenings } from '../services/animeThemesApi'
-import { buildQuestion, formatLabel } from '../utils/gameLogic'
+  PLAYER_COLORS,
+  POINTS_PER_CORRECT,
+  QUESTION_TIME_S,
+  SAMPLE_DURATION_S,
+} from '../utils/gameRules'
 import { EASE_OUT, pageTransition } from '../utils/motion'
 import { playCorrect, playTick, playWrong } from '../utils/sounds'
 import Button from './ui/Button'
 import LogoSymbol from './ui/LogoSymbol'
+import SoundBars from './ui/SoundBars'
 import GameOnboarding from './GameOnboarding'
 
 // Clé localStorage utilisée pour ne montrer l'onboarding qu'au premier passage.
@@ -41,11 +43,7 @@ const ONBOARDING_STORAGE_KEY = 'sc_game_onboarded'
     - phase "attributing" : 1-5 = sélectionner le joueur correspondant
 */
 
-const SAMPLE_DURATION_MS = 8000
-const QUESTION_TIME_MS = 15000
-const QUESTION_TIME_S = QUESTION_TIME_MS / 1000
-const POINTS_PER_CORRECT = 10
-const BAR_COUNT = 7
+const SAMPLE_DURATION_MS = SAMPLE_DURATION_S * 1000
 
 /*
   Précharge un fichier audio et résout la promesse quand il est prêt à jouer
@@ -60,6 +58,9 @@ function preloadAudio(src, maxWaitMs = 5000) {
     if (!src) return resolve()
     const audio = new Audio()
     audio.preload = 'auto'
+    // Même mode que la balise de jeu, pour qu'elle puisse réutiliser le cache.
+    const crossOrigin = crossOriginFor(src)
+    if (crossOrigin) audio.crossOrigin = crossOrigin
     let settled = false
     const done = () => {
       if (settled) return
@@ -84,6 +85,8 @@ export default function Game({ players, config, onFinish }) {
 
   // ---------------- état principal ----------------
   const [phase, setPhase] = useState('loading')
+  // Étape du chargement affichée à l'écran : 0 = titres, 1 = 1er extrait
+  const [loadStep, setLoadStep] = useState(0)
   const [errorMsg, setErrorMsg] = useState('')
 
   // Toutes les questions de la partie, pré-générées au chargement du pool.
@@ -140,6 +143,8 @@ export default function Game({ players, config, onFinish }) {
   // Garde l'unicité du démarrage des chronos (entre l'événement "playing" et
   // le filet de sécurité, on ne veut démarrer qu'une seule fois).
   const timersStartedRef = useRef(false)
+  // Analyseur du son en cours (barres réactives), null si indisponible.
+  const [analyser, setAnalyser] = useState(null)
 
   // Timestamp de démarrage de la partie — utilisé pour calculer la durée
   // en fin de partie (pour les stats Firestore).
@@ -153,26 +158,8 @@ export default function Game({ players, config, onFinish }) {
 
     async function loadPool() {
       try {
-        let tracks = []
-        if (config.mode === 'artist') {
-          tracks = await getArtistTopTracks(config.artists[0].id)
-        } else if (config.mode === 'multi') {
-          tracks = await getMultiArtistsTracks(config.artists.map((a) => a.id))
-        } else if (config.mode === 'genre') {
-          tracks = await getTracksByGenre(config.genre, config.language)
-        } else if (config.mode === 'random') {
-          tracks = await getRandomTracks()
-        } else if (config.mode === 'otaku') {
-          // Mode Otaku : openings d'anime (on devine l'anime). Les objets
-          // renvoyés ont le même format qu'un titre Deezer (title = nom de
-          // l'anime), donc tout le reste du flux fonctionne tel quel.
-          // La difficulté choisit la taille/obscurité du réservoir d'animes.
-          tracks = await getAnimeOpenings(config.difficulty)
-        }
-
-        const uniqueById = Array.from(
-          new Map(tracks.map((t) => [t.id, t])).values()
-        )
+        // Pool préchargé depuis ModeSelect si possible (cf. trackPool.js).
+        const uniqueById = await takeTrackPool(config)
 
         if (cancelled) return
 
@@ -203,6 +190,7 @@ export default function Game({ players, config, onFinish }) {
         }
 
         setQuestions(built)
+        setLoadStep(1)
 
         // On précharge le 1er extrait PENDANT l'écran de chargement, pour que
         // la 1re manche démarre sans attente (les manches suivantes, elles,
@@ -330,6 +318,8 @@ export default function Game({ players, config, onFinish }) {
     clearInterval(fadeRef.current)
     audio.volume = 0
     setPhase('buffering')
+    // Avant play() : l'analyseur doit démarrer pendant le geste du joueur.
+    attachAnalyser(audio).then(setAnalyser)
     audio.play().catch((err) => console.warn('Lecture audio refusée :', err))
 
     // Filet de sécurité : si la lecture ne démarre jamais (audio en erreur...),
@@ -367,7 +357,7 @@ export default function Game({ players, config, onFinish }) {
 
     questionTimerRef.current = setTimeout(() => {
       handleTimeout()
-    }, QUESTION_TIME_MS)
+    }, QUESTION_TIME_S * 1000)
   }
 
   // Handler de l'événement "playing" de la balise <audio> : le son sort.
@@ -501,7 +491,7 @@ export default function Game({ players, config, onFinish }) {
   // =========================================================================
 
   if (phase === 'loading') {
-    return <CenteredMessage title="Chargement" subtitle="On prépare ta playlist." />
+    return <LoadingScreen step={loadStep} />
   }
   if (phase === 'error') {
     return (
@@ -519,10 +509,6 @@ export default function Game({ players, config, onFinish }) {
 
   if (!question) return null
 
-  const cover =
-    question.correct.album?.cover_xl ||
-    question.correct.album?.cover_big ||
-    question.correct.album?.cover_medium
   const isLastRound = roundIndex + 1 >= config.totalRounds
   const timerDanger = timeLeft <= 5
   // On masque l'artiste pendant les propositions / l'attribution :
@@ -543,12 +529,11 @@ export default function Game({ players, config, onFinish }) {
         {showOnboarding && <GameOnboarding onDismiss={dismissOnboarding} />}
       </AnimatePresence>
 
-      {/* IMPORTANT : pas de crossOrigin sur l'audio Deezer — leurs MP3 preview
-          ne renvoient pas les bons en-têtes CORS et l'audio se bloque sinon.
-          Conséquence : le vrai visualiseur AnalyserNode ne marche pas, on
-          a remplacé par des barres animées CSS purement décoratives. */}
+      {/* crossOrigin (extraits Deezer uniquement) : nécessaire pour que les
+          barres analysent le son. Il doit précéder src. */}
       <audio
         ref={audioRef}
+        crossOrigin={crossOriginFor(question.correct.preview)}
         src={question.correct.preview}
         preload="auto"
         onPlaying={handleAudioStarted}
@@ -567,35 +552,16 @@ export default function Game({ players, config, onFinish }) {
           déclencher le téléchargement (preload). */}
       <audio
         ref={prefetchRef}
+        crossOrigin={crossOriginFor(questions[roundIndex + 1]?.correct?.preview)}
         src={questions[roundIndex + 1]?.correct?.preview || undefined}
         preload="auto"
         muted
       />
 
-      {/* === Backdrop pochette floutée === */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={cover}
-          initial={{ opacity: 0, scale: 1.4 }}
-          animate={{ opacity: 0.35, scale: 1.3 }}
-          exit={{ opacity: 0, scale: 1.5 }}
-          transition={{ duration: 1.4, ease: EASE_OUT }}
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage: `url(${cover})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            filter: 'blur(80px) saturate(1.2)',
-          }}
-          aria-hidden="true"
-        />
-      </AnimatePresence>
-      <div className="pointer-events-none absolute inset-0 bg-bg-primary/40" aria-hidden="true" />
-
       {/* === Header editorial === */}
       <header className="relative z-10 flex items-start justify-between gap-4 px-4 sm:px-10 pt-6 sm:pt-8">
         <div>
-          <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary">
+          <p className="label text-text-tertiary">
             Manche
           </p>
           <p className="font-display font-bold text-3xl sm:text-5xl leading-none mt-2 tabular-nums">
@@ -622,6 +588,7 @@ export default function Game({ players, config, onFinish }) {
               total={QUESTION_TIME_S}
               danger={timerDanger}
               showVisualizer={phase === 'playing'}
+              analyser={analyser}
               frozen={phase === 'attributing'}
             />
           </div>
@@ -642,8 +609,8 @@ export default function Game({ players, config, onFinish }) {
                     onClick={startSample}
                     loading={phase === 'buffering'}
                   />
-                  <p className="mt-6 text-xs uppercase tracking-[0.3em] text-text-tertiary">
-                    {phase === 'buffering' ? 'Chargement…' : 'Tap to play'}
+                  <p className="mt-6 label text-text-tertiary">
+                    {phase === 'buffering' ? 'Chargement…' : 'Appuie pour écouter'}
                   </p>
                 </motion.div>
               )}
@@ -657,7 +624,7 @@ export default function Game({ players, config, onFinish }) {
                   transition={{ duration: 0.4, ease: EASE_OUT }}
                   className="text-center"
                 >
-                  <p className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary mb-3">
+                  <p className="label text-text-tertiary mb-3">
                     À l'écoute
                   </p>
                   <p className="font-display font-bold text-2xl sm:text-4xl px-2">
@@ -679,7 +646,7 @@ export default function Game({ players, config, onFinish }) {
                   transition={{ duration: 0.4, ease: EASE_OUT }}
                   className="text-center"
                 >
-                  <p className="text-[11px] uppercase tracking-[0.3em] text-accent-purple mb-3">
+                  <p className="label text-accent-green mb-3">
                     Réponse choisie
                   </p>
                   <p className="font-display font-bold text-xl sm:text-2xl px-2">
@@ -749,7 +716,7 @@ export default function Game({ players, config, onFinish }) {
               transition={{ duration: 0.5, ease: EASE_OUT }}
               className="mt-8 sm:mt-10"
             >
-              <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-4 text-center">
+              <p className="label text-text-tertiary mb-4 text-center">
                 Tape sur le{' '}
                 <span className="serif-italic normal-case tracking-normal text-text-secondary">
                   joueur
@@ -814,7 +781,7 @@ function CenteredMessage({ title, subtitle, action }) {
       <LogoSymbol className="h-8 w-8 mb-4" />
       <h2 className="font-display font-bold text-5xl mb-3 tracking-tight">
         {title}
-        <span className="serif-italic text-accent-purple">.</span>
+        <span className="serif-italic text-accent-green">.</span>
       </h2>
       <p className="text-text-secondary max-w-md mb-6">{subtitle}</p>
       {action}
@@ -822,14 +789,57 @@ function CenteredMessage({ title, subtitle, action }) {
   )
 }
 
-/* ----- Timer circulaire SVG + visualiseur décoratif centré -----
-    Note : le visualiseur n'est plus "réactif" au son (Deezer ne sert pas
-    les bons headers CORS sur les MP3 preview, ce qui empêche createMediaElementSource).
-    On utilise une animation CSS qui simule un visualizer. C'est purement décoratif.
+/* ----- Écran de chargement : étapes + barre de progression -----
+   Le chargement peut durer plusieurs secondes (Deezer lent) : on montre où
+   on en est plutôt qu'un simple texte figé. */
+const LOADING_STEPS = ['Recherche des titres', 'Préparation du premier extrait']
+
+function LoadingScreen({ step }) {
+  return (
+    <motion.main
+      key="loading"
+      {...pageTransition}
+      className="min-h-screen flex flex-col items-center justify-center px-6 text-center"
+    >
+      <LogoSymbol className="h-10 w-10 mb-6" />
+      <h2 className="font-display font-bold text-4xl sm:text-5xl mb-8 tracking-tight">
+        Chargement<span className="serif-italic text-accent-green">.</span>
+      </h2>
+
+      <div className="w-full max-w-xs h-1.5 rounded-full bg-bg-elevated overflow-hidden">
+        <motion.div
+          className="h-full rounded-full bg-accent-green"
+          initial={{ width: '8%' }}
+          animate={{ width: step === 0 ? '55%' : '90%' }}
+          transition={{ duration: step === 0 ? 6 : 2, ease: 'easeOut' }}
+        />
+      </div>
+
+      <ol className="mt-6 space-y-2 text-base">
+        {LOADING_STEPS.map((label, i) => (
+          <li
+            key={label}
+            className={`flex items-center justify-center gap-2 ${
+              i < step ? 'text-text-tertiary' : i === step ? 'text-text-primary' : 'text-text-muted'
+            }`}
+          >
+            <span className="w-4 text-accent-green">{i < step ? '✓' : ''}</span>
+            {label}
+            {i === step && <span className="animate-pulse">…</span>}
+          </li>
+        ))}
+      </ol>
+    </motion.main>
+  )
+}
+
+/* ----- Timer circulaire SVG + visualiseur centré -----
+    Les barres (aux couleurs du logo) suivent le son quand un analyseur est
+    disponible (extraits Deezer), sinon elles sont animées en CSS (mode Otaku).
 
     `frozen` : indique qu'on est en phase d'attribution. Le timer se grise et
     affiche un label "Temps figé" pour signifier qu'il n'y a plus de pression. */
-function CircularTimer({ seconds, total, danger, showVisualizer, frozen = false }) {
+function CircularTimer({ seconds, total, danger, showVisualizer, analyser, frozen = false }) {
   const R = 84
   const C = 2 * Math.PI * R
   const offset = C * (1 - seconds / total)
@@ -837,7 +847,7 @@ function CircularTimer({ seconds, total, danger, showVisualizer, frozen = false 
   const color = frozen
     ? 'var(--color-text-tertiary)'
     : danger
-      ? 'var(--color-accent-pink)'
+      ? 'var(--color-danger)'
       : 'var(--color-accent-green)'
 
   return (
@@ -867,15 +877,7 @@ function CircularTimer({ seconds, total, danger, showVisualizer, frozen = false 
 
       <div className="absolute inset-0 flex items-center justify-center">
         {showVisualizer ? (
-          <div className="flex items-end gap-1 sm:gap-1.5 h-14 sm:h-16">
-            {Array.from({ length: BAR_COUNT }).map((_, i) => (
-              <span
-                key={i}
-                className="bar-visualizer w-1 sm:w-[5px] bg-accent-green rounded-sm"
-                style={{ animationDelay: `${i * 0.12}s` }}
-              />
-            ))}
-          </div>
+          <SoundBars analyser={analyser} />
         ) : frozen ? (
           // En phase d'attribution : on n'affiche pas le chiffre (qui resterait
           // figé à sa dernière valeur, ce qui est confusant), mais une indication
@@ -884,7 +886,7 @@ function CircularTimer({ seconds, total, danger, showVisualizer, frozen = false 
             <span className="serif-italic text-text-tertiary text-2xl sm:text-3xl leading-none">
               ∞
             </span>
-            <span className="text-[9px] uppercase tracking-[0.3em] text-text-tertiary">
+            <span className="label text-text-tertiary">
               Temps{' '}
               <span className="serif-italic normal-case tracking-normal text-text-secondary">
                 figé
@@ -895,7 +897,7 @@ function CircularTimer({ seconds, total, danger, showVisualizer, frozen = false 
           <span
             className={`
               font-display font-bold text-5xl sm:text-6xl tabular-nums leading-none
-              ${danger ? 'text-accent-pink' : 'text-text-primary'}
+              ${danger ? 'text-danger' : 'text-text-primary'}
             `}
           >
             {seconds}
@@ -950,12 +952,12 @@ function RevealLayout({ track, result, attributedPlayer }) {
     },
     wrong: {
       label: 'Mauvaise réponse',
-      color: 'text-accent-pink',
+      color: 'text-danger',
       italicEnding: 'dommage.',
     },
     timeout: {
       label: 'Temps écoulé',
-      color: 'text-accent-pink',
+      color: 'text-danger',
       italicEnding: 'trop tard.',
     },
   }
@@ -973,7 +975,7 @@ function RevealLayout({ track, result, attributedPlayer }) {
         className="col-span-1 sm:col-span-5 w-40 sm:w-full max-w-[220px] aspect-square rounded-xl object-cover shadow-2xl mx-auto sm:mx-0"
       />
       <div className="col-span-1 sm:col-span-7 text-center sm:text-left">
-        <p className={`text-[11px] uppercase tracking-[0.3em] mb-3 ${h.color}`}>
+        <p className={`label mb-3 ${h.color}`}>
           {h.label}{' '}
           <span className="serif-italic normal-case tracking-normal">
             {h.italicEnding}
@@ -993,7 +995,7 @@ function RevealLayout({ track, result, attributedPlayer }) {
             </span>
             {result === 'correct' && (
               <span className="ml-2 text-accent-green font-semibold">
-                +10
+                +{POINTS_PER_CORRECT}
               </span>
             )}
           </p>
@@ -1016,17 +1018,10 @@ function ChoiceCard({ index, track, onClick, hideSubtitle = false }) {
         min-h-[88px]
       "
     >
-      <span
-        className="absolute -right-4 -bottom-12 serif-italic text-[140px] leading-none text-white/[0.04] group-hover:text-accent-green/10 transition-colors pointer-events-none"
-        aria-hidden="true"
-      >
-        {String(index).padStart(2, '0')}
-      </span>
-
       {/* Hint clavier (desktop uniquement) — rappel discret de la touche
           numéro correspondante pour les joueurs qui jouent avec un clavier. */}
       <span
-        className="hidden sm:inline-flex absolute top-3 right-3 items-center gap-1.5 text-[9px] uppercase tracking-[0.25em] text-text-tertiary pointer-events-none"
+        className="hidden sm:inline-flex absolute top-3 right-3 items-center gap-1.5 label text-text-tertiary pointer-events-none"
         aria-hidden="true"
       >
         <span className="serif-italic normal-case tracking-normal">touche</span>
@@ -1035,7 +1030,7 @@ function ChoiceCard({ index, track, onClick, hideSubtitle = false }) {
         </kbd>
       </span>
 
-      <p className="relative text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-2">
+      <p className="relative label text-text-tertiary mb-2">
         Proposition{' '}
         <span className="serif-italic normal-case tracking-normal">
           n°{index}
@@ -1055,15 +1050,8 @@ function ChoiceCard({ index, track, onClick, hideSubtitle = false }) {
 
 /* ----- Carte joueur (phase attribution) — grande, tactile-friendly ----- */
 function PlayerAttributeCard({ index, player, onClick }) {
-  // Couleur d'accent assignée selon l'index pour différencier visuellement les joueurs
-  const accents = [
-    'text-accent-green',
-    'text-accent-purple',
-    'text-accent-pink',
-    'text-accent-blue',
-    'text-accent-green',
-  ]
-  const accent = accents[index - 1]
+  // Couleur assignée selon l'index pour différencier visuellement les joueurs
+  const accent = PLAYER_COLORS[index - 1]
 
   return (
     <motion.button
@@ -1079,17 +1067,10 @@ function PlayerAttributeCard({ index, player, onClick }) {
         flex flex-col items-center justify-center gap-2
       "
     >
-      <span
-        className={`absolute -bottom-6 -right-4 serif-italic ${accent} opacity-20 text-[90px] sm:text-[120px] leading-none pointer-events-none`}
-        aria-hidden="true"
-      >
-        {String(index).padStart(2, '0')}
-      </span>
-
       {/* Hint clavier (desktop uniquement) — rappel de la touche pour
           attribuer la réponse à ce joueur (1-5). */}
       <span
-        className="hidden sm:inline-flex absolute top-2 right-2 items-center gap-1 text-[9px] uppercase tracking-[0.25em] text-text-tertiary pointer-events-none"
+        className="hidden sm:inline-flex absolute top-2 right-2 items-center gap-1 label text-text-tertiary pointer-events-none"
         aria-hidden="true"
       >
         <kbd className="px-1.5 py-0.5 border border-white/15 rounded text-text-secondary font-mono text-[10px] leading-none">
@@ -1111,7 +1092,7 @@ function PlayerAttributeCard({ index, player, onClick }) {
 function Scoreboard({ players, attributedId }) {
   return (
     <div className="lg:sticky lg:top-8">
-      <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3 sm:mb-4 border-b border-white/10 pb-3">
+      <p className="label text-text-tertiary mb-3 sm:mb-4 border-b border-white/10 pb-3">
         Tableau{' '}
         <span className="serif-italic normal-case tracking-normal text-text-secondary">
           des scores
@@ -1134,7 +1115,7 @@ function Scoreboard({ players, attributedId }) {
                 }
               `}
             >
-              <span className="serif-italic text-accent-purple text-sm">
+              <span className="serif-italic text-accent-green text-sm">
                 P.{String(i + 1).padStart(2, '0')}
               </span>
               <span className="font-medium truncate">{p.name}</span>

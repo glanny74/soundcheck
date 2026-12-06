@@ -25,12 +25,6 @@ export default function GameOnboarding({ onDismiss }) {
       role="dialog"
       aria-labelledby="onboarding-title"
     >
-      {/* Halo discret en fond pour rappeler la DA Home */}
-      <div
-        className="pointer-events-none absolute -top-32 -left-32 w-[400px] h-[400px]
-                   rounded-full bg-accent-green/15 blur-[100px] animate-drift"
-        aria-hidden="true"
-      />
 
       <motion.div
         initial={{ y: 30, opacity: 0 }}
@@ -38,7 +32,7 @@ export default function GameOnboarding({ onDismiss }) {
         transition={{ duration: 0.6, ease: EASE_OUT, delay: 0.1 }}
         className="relative max-w-2xl w-full"
       >
-        <p className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary mb-3">
+        <p className="label text-text-tertiary mb-3">
           SoundCheck —{' '}
           <span className="serif-italic normal-case tracking-normal text-text-secondary">
             mode d'emploi
@@ -67,13 +61,13 @@ export default function GameOnboarding({ onDismiss }) {
             number="02"
             title="Tape la bonne réponse"
             body="4 propositions à l'écran. Le premier qui tape la bonne marque la manche."
-            accent="text-accent-purple"
+            accent="text-accent-green"
           />
           <Step
             number="03"
             title="Sélectionne le joueur"
             body="Indique qui a trouvé : ce joueur gagne 10 points."
-            accent="text-accent-pink"
+            accent="text-accent-green"
           />
         </ol>
 

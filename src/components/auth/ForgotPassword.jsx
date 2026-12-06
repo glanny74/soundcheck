@@ -49,7 +49,6 @@ export default function ForgotPassword({ onBack }) {
       step="récupération"
       title="Mot de passe"
       italicWord="oublié ?"
-      accent="pink"
       description="Renseigne ton email et nous t'enverrons un lien pour le réinitialiser."
     >
       <button onClick={onBack} className="btn-back mb-6">
@@ -59,7 +58,7 @@ export default function ForgotPassword({ onBack }) {
 
       {sent ? (
         <div className="space-y-4">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-accent-pink">
+          <p className="label text-accent-green">
             Email envoyé{' '}
             <span className="serif-italic normal-case tracking-normal">
               c'est parti.
@@ -76,8 +75,8 @@ export default function ForgotPassword({ onBack }) {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="border-b border-white/10 pb-2 focus-within:border-accent-pink transition-colors">
-            <label className="block text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-1">
+          <div className="border-b border-white/10 pb-2 focus-within:border-accent-green transition-colors">
+            <label className="block label text-text-tertiary mb-1">
               Email
             </label>
             <input
@@ -98,7 +97,7 @@ export default function ForgotPassword({ onBack }) {
           )}
 
           <div className="flex justify-end pt-2">
-            <button type="submit" disabled={loading} className="btn-primary bg-accent-pink text-text-primary">
+            <button type="submit" disabled={loading} className="btn-primary bg-accent-green text-bg-primary">
               {loading ? 'Envoi…' : 'Envoyer le lien'}
             </button>
           </div>

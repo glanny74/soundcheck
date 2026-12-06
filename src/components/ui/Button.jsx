@@ -16,7 +16,7 @@ const VARIANTS = {
   ghost:
     'bg-transparent text-text-secondary hover:text-text-primary hover:bg-white/5',
   danger:
-    'bg-accent-pink text-white hover:opacity-90',
+    'bg-danger text-bg-primary hover:opacity-90',
 }
 
 const SIZES = {

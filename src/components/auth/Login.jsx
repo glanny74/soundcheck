@@ -50,14 +50,13 @@ export default function Login({ onSwitchToRegister, onForgotPassword, onBack }) 
       step="connexion"
       title="Se"
       italicWord="connecter."
-      accent="green"
       description="Connecte-toi pour sauvegarder ton historique et grimper dans le classement."
       footer={
         <>
           Pas encore de compte ?{' '}
           <button
             onClick={onSwitchToRegister}
-            className="text-accent-green hover:underline cursor-pointer font-medium"
+            className="inline-flex items-center min-h-[44px] text-accent-green hover:underline cursor-pointer font-medium"
           >
             Créer un compte
           </button>
@@ -104,7 +103,7 @@ export default function Login({ onSwitchToRegister, onForgotPassword, onBack }) 
           <button
             type="button"
             onClick={onForgotPassword}
-            className="text-text-tertiary hover:text-text-secondary text-sm transition-colors cursor-pointer"
+            className="min-h-[44px] text-text-tertiary hover:text-text-secondary text-base transition-colors cursor-pointer"
           >
             Mot de passe oublié ?
           </button>
@@ -118,7 +117,7 @@ export default function Login({ onSwitchToRegister, onForgotPassword, onBack }) 
       {/* Séparateur OR */}
       <div className="my-8 flex items-center gap-4">
         <div className="flex-1 h-px bg-white/10" />
-        <span className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary">
+        <span className="label text-text-tertiary">
           ou
         </span>
         <div className="flex-1 h-px bg-white/10" />
@@ -147,7 +146,7 @@ function FieldLine({ label, name, children }) {
     <div className="border-b border-white/10 pb-2 focus-within:border-accent-green transition-colors">
       <label
         htmlFor={name}
-        className="block text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-1"
+        className="block label text-text-tertiary mb-1"
       >
         {label}
       </label>

@@ -6,13 +6,15 @@ import {
   pageTransition,
   staggerContainer,
 } from '../utils/motion'
+import { MAX_PLAYERS } from '../utils/gameRules'
 
 /*
   Écran PlayerSetup V2 — editorial magazine.
   ===========================================================================
   - Layout asymétrique : à gauche un grand titre numéroté "01 / Les joueurs."
     avec "joueurs" en italique serif. À droite le formulaire compact.
-  - Indicateur d'étape en haut : 01 — 02 — 03 (progression vers la partie)
+  - Indicateur d'étape en haut : « Étape 1 sur 3 »
+  - Les noms de la dernière partie sont pré-remplis (localStorage)
   - Sélecteur nombre de joueurs : pas 5 boutons en grille mais un stepper
     horizontal avec graduations cliquables et poignée violette qui glisse.
   - Inputs : apparaissent un par un en stagger, chacun préfixé "P.01", "P.02"
@@ -20,11 +22,25 @@ import {
   - CTA : lien minimaliste en bas à droite avec flèche animée.
 */
 
-const MAX_PLAYERS = 5
+// Noms de la dernière partie, pour ne pas les retaper à chaque fois.
+const LAST_PLAYERS_STORAGE_KEY = 'sc_last_players'
+
+function loadLastPlayers() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAST_PLAYERS_STORAGE_KEY))
+    if (Array.isArray(saved) && saved.length > 0) return saved.slice(0, MAX_PLAYERS)
+  } catch {
+    // Stockage indisponible ou illisible : on part de zéro.
+  }
+  return null
+}
 
 export default function PlayerSetup({ onValidate, onBack }) {
-  const [playerCount, setPlayerCount] = useState(2)
-  const [names, setNames] = useState(['', '', '', '', ''])
+  const [lastPlayers] = useState(loadLastPlayers)
+  const [playerCount, setPlayerCount] = useState(lastPlayers?.length ?? 2)
+  const [names, setNames] = useState(() =>
+    Array.from({ length: MAX_PLAYERS }, (_, i) => lastPlayers?.[i] ?? '')
+  )
   const [error, setError] = useState('')
 
   const handleNameChange = (index, value) => {
@@ -50,6 +66,11 @@ export default function PlayerSetup({ onValidate, onBack }) {
       return
     }
 
+    try {
+      localStorage.setItem(LAST_PLAYERS_STORAGE_KEY, JSON.stringify(activeNames))
+    } catch {
+      // Pas de mémorisation possible : les noms seront à retaper.
+    }
     onValidate(activeNames)
   }
 
@@ -59,20 +80,15 @@ export default function PlayerSetup({ onValidate, onBack }) {
       {...pageTransition}
       className="relative min-h-screen w-full overflow-hidden px-4 sm:px-10 py-6 sm:py-8"
     >
-      {/* Halos */}
-      <div
-        className="pointer-events-none absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full bg-accent-purple/20 blur-[120px] animate-drift"
-        aria-hidden="true"
-      />
 
       {/* === Bandeau du haut : retour + indicateur d'étape === */}
-      <header className="relative z-10 flex items-start justify-between gap-6">
+      <header className="relative z-10 flex items-center justify-between gap-6">
         <button onClick={onBack} className="btn-back">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
           Retour
         </button>
 
-        <StepIndicator current={1} total={3} />
+        <p className="label text-text-tertiary">Étape 1 sur 3</p>
       </header>
 
       {/* === Contenu central : grille asymétrique === */}
@@ -80,41 +96,27 @@ export default function PlayerSetup({ onValidate, onBack }) {
         variants={staggerContainer}
         initial="initial"
         animate="animate"
-        className="relative z-10 mt-12 sm:mt-20 grid grid-cols-12 gap-8 lg:gap-16"
+        className="relative z-10 mt-8 sm:mt-16 grid grid-cols-12 gap-8 lg:gap-16 pb-10"
       >
         {/* Bloc gauche : titre énorme + description */}
         <div className="col-span-12 lg:col-span-6">
-          <motion.p
-            variants={fadeUpChild}
-            className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary mb-6"
-          >
-            Étape{' '}
-            <span className="serif-italic normal-case tracking-normal text-text-secondary">
-              01
-            </span>{' '}
-            sur 03
-          </motion.p>
-
           <motion.h1
             variants={fadeUpChild}
-            className="font-display font-extrabold leading-[0.85] tracking-[-0.04em]
-                       text-[56px] sm:text-[96px] lg:text-[140px]"
+            className="font-display font-extrabold leading-[0.9] tracking-[-0.03em]
+                       text-[48px] sm:text-[88px] lg:text-[120px]"
           >
             <span className="block text-text-primary">Les</span>
-            <span className="block serif-italic text-accent-purple ml-[8%] sm:ml-[10%]">
+            <span className="block serif-italic text-accent-green ml-[8%] sm:ml-[10%]">
               joueurs.
             </span>
           </motion.h1>
 
           <motion.p
             variants={fadeUpChild}
-            className="mt-10 max-w-[380px] text-text-secondary text-base leading-relaxed"
+            className="mt-6 sm:mt-10 max-w-[400px] text-text-secondary text-lg leading-relaxed"
           >
-            De{' '}
-            <span className="serif-italic text-text-primary">un</span> à{' '}
-            <span className="serif-italic text-text-primary">cinq</span>{' '}
-            participants. Chaque joueur disposera d'une touche dédiée pour
-            buzzer pendant la partie.
+            De 1 à {MAX_PLAYERS} joueurs sur le même téléphone. Après chaque
+            réponse, on indique qui a trouvé.
           </motion.p>
         </div>
 
@@ -127,7 +129,7 @@ export default function PlayerSetup({ onValidate, onBack }) {
           >
             {/* Stepper nombre de joueurs */}
             <motion.div variants={fadeUpChild}>
-              <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-5">
+              <p className="label text-text-tertiary mb-5">
                 Nombre de joueurs
               </p>
               <PlayerCountStepper
@@ -139,7 +141,7 @@ export default function PlayerSetup({ onValidate, onBack }) {
 
             {/* Inputs joueurs — apparaissent en cascade */}
             <div>
-              <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-5">
+              <p className="label text-text-tertiary mb-5">
                 Noms des participants
               </p>
 
@@ -155,9 +157,9 @@ export default function PlayerSetup({ onValidate, onBack }) {
                       transition: { delay: i * 0.08, duration: 0.5, ease: EASE_OUT },
                     }}
                     exit={{ opacity: 0, y: -10, transition: { duration: 0.2 } }}
-                    className="mb-3 flex items-baseline gap-4 border-b border-white/10 pb-3 focus-within:border-accent-purple transition-colors"
+                    className="mb-3 flex items-baseline gap-4 border-b border-white/10 pb-3 focus-within:border-accent-green transition-colors"
                   >
-                    <span className="serif-italic text-accent-purple text-xl shrink-0 w-12">
+                    <span className="serif-italic text-accent-green text-xl shrink-0 w-12">
                       P.{String(i + 1).padStart(2, '0')}
                     </span>
                     <input
@@ -179,15 +181,15 @@ export default function PlayerSetup({ onValidate, onBack }) {
               <motion.p
                 initial={{ opacity: 0, y: -5 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="text-danger text-sm"
+                className="text-danger text-base"
               >
-                <span className="serif-italic">erreur —</span> {error}
+                {error}
               </motion.p>
             )}
 
             {/* CTA en bas à droite, style lien primary (underline persistant) */}
-            <motion.div variants={fadeUpChild} className="flex justify-end pt-4">
-              <button type="submit" className="btn-primary bg-accent-purple text-text-primary">
+            <motion.div variants={fadeUpChild} className="flex sm:justify-end pt-2">
+              <button type="submit" className="btn-primary bg-accent-green text-bg-primary w-full sm:w-auto">
                 Continuer
               </button>
             </motion.div>
@@ -201,35 +203,6 @@ export default function PlayerSetup({ onValidate, onBack }) {
 /* ============================================================ */
 /* SOUS-COMPOSANTS                                               */
 /* ============================================================ */
-
-/* ----- Indicateur d'étape : 01 — 02 — 03 ----- */
-function StepIndicator({ current, total }) {
-  return (
-    <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.3em]">
-      {Array.from({ length: total }).map((_, i) => {
-        const n = i + 1
-        const active = n === current
-        const passed = n < current
-        return (
-          <span
-            key={n}
-            className={`
-              transition-colors
-              ${active ? 'text-text-primary' : passed ? 'text-text-secondary' : 'text-text-tertiary'}
-            `}
-          >
-            <span className={active ? 'serif-italic normal-case tracking-normal text-accent-purple' : ''}>
-              {String(n).padStart(2, '0')}
-            </span>
-            {n < total && (
-              <span className="ml-3 text-text-tertiary">—</span>
-            )}
-          </span>
-        )
-      })}
-    </div>
-  )
-}
 
 /* ----- Stepper horizontal : 1 — 2 — 3 — 4 — 5 -----
    Refonte tactile : chaque point est un cercle de 48-56px avec le chiffre au
@@ -246,7 +219,7 @@ function PlayerCountStepper({ value, onChange, max }) {
 
       {/* Ligne de progression jusqu'à la valeur actuelle */}
       <motion.div
-        className="absolute top-1/2 left-[24px] h-px bg-accent-purple -translate-y-1/2 origin-left"
+        className="absolute top-1/2 left-[24px] h-px bg-accent-green -translate-y-1/2 origin-left"
         animate={{ scaleX: (value - 1) / (max - 1) }}
         transition={{ duration: 0.5, ease: EASE_OUT }}
         style={{ width: 'calc(100% - 48px)' }}
@@ -273,16 +246,16 @@ function PlayerCountStepper({ value, onChange, max }) {
                 animate={{
                   scale: active ? 1 : 0.85,
                   backgroundColor: passed
-                    ? 'var(--color-accent-purple)'
+                    ? 'var(--color-accent-green)'
                     : 'var(--color-bg-elevated)',
                   borderColor: passed
-                    ? 'var(--color-accent-purple)'
+                    ? 'var(--color-accent-green)'
                     : 'rgba(255,255,255,0.2)',
                 }}
                 transition={{ duration: 0.4, ease: EASE_OUT }}
                 className={`
                   absolute inset-0 rounded-full border-2
-                  ${active ? 'ring-4 ring-accent-purple/30' : ''}
+                  ${active ? 'ring-4 ring-accent-green/30' : ''}
                   group-hover:scale-105 transition-transform
                 `}
                 aria-hidden="true"
@@ -292,7 +265,7 @@ function PlayerCountStepper({ value, onChange, max }) {
                 className={`
                   relative font-display font-bold text-base sm:text-lg tabular-nums
                   transition-colors
-                  ${passed ? 'text-white' : 'text-text-tertiary group-hover:text-text-secondary'}
+                  ${passed ? 'text-bg-primary' : 'text-text-tertiary group-hover:text-text-secondary'}
                 `}
               >
                 {n}
@@ -303,14 +276,8 @@ function PlayerCountStepper({ value, onChange, max }) {
       </div>
 
       {/* Helper texte : récap du choix en cours */}
-      <p className="mt-4 text-[10px] uppercase tracking-[0.3em] text-text-tertiary">
-        <span className="serif-italic normal-case tracking-normal text-accent-purple">
-          {value}
-        </span>{' '}
-        joueur{value > 1 ? 's' : ''}{' '}
-        <span className="serif-italic normal-case tracking-normal text-text-tertiary">
-          sélectionné{value > 1 ? 's' : ''}
-        </span>
+      <p className="mt-4 text-base text-text-tertiary">
+        {value} joueur{value > 1 ? 's' : ''}
       </p>
     </div>
   )

@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 /*
-  Thème SoundCheck V2 — direction editorial magazine premium.
+  Thème SoundCheck — fond noir, un seul accent (vert), typographie
+  editorial (italique serif en touche) mais lisible au téléphone.
   ---------------------------------------------------------------------------
   Tailwind v4 utilise @theme pour exposer des tokens custom en classes
   utilitaires (ex: bg-bg-primary, text-accent-green, font-display, font-serif).
@@ -47,7 +48,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  overflow-x: hidden; /* on coupe les débordements horizontaux des marquees */
+  overflow-x: clip; /* « hidden » casserait position: sticky (bouton Démarrer) */
 }
 
 /* Scrollbar discrète sur fond sombre */
@@ -63,31 +64,14 @@ body {
 ::-webkit-scrollbar-thumb:hover { background: #3a3a3a; }
 
 /* ===================================================================== */
-/* Grain texture overlay — donne le côté "imprimé magazine"                */
-/* Utilisation : <div className="grain-overlay" /> en position absolute    */
-/* ===================================================================== */
-.grain-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 50;
-  opacity: 0.04;
-  mix-blend-mode: overlay;
-  /* Texture noise SVG inline encodée en base64 (très léger, < 1 ko) */
-  background-image: url("data:image/svg+xml;utf8,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* ===================================================================== */
 /* Animations utilitaires                                                  */
 /* ===================================================================== */
 
 /*
-  Barres de visualiseur audio purement décoratives.
-  Note : on n'utilise plus la Web Audio API pour réagir au son (Deezer ne
-  sert pas les bons headers CORS sur les MP3 preview, ce qui empêche
-  createMediaElementSource). À la place, animation CSS qui simule un
-  visualizer. Chaque barre a un animation-delay différent (inline style)
-  pour créer un effet ondulant.
+  Barres de visualiseur animées en CSS : utilisées seulement quand le son ne
+  peut pas être analysé (openings AnimeThemes, voir utils/audioAnalyser.js).
+  Chaque barre a un animation-delay différent (inline style) pour créer un
+  effet ondulant.
 */
 @keyframes barWave {
   0%, 100% { height: 20%; }
@@ -103,22 +87,6 @@ body {
   50% { box-shadow: 0 0 0 18px rgba(29, 185, 84, 0); }
 }
 .animate-pulse-glow { animation: pulseGlow 2s ease-out infinite; }
-
-/* Halo qui dérive lentement — utilisé en background sur Home */
-@keyframes drift {
-  0%   { transform: translate(0, 0) scale(1); }
-  33%  { transform: translate(40px, -30px) scale(1.1); }
-  66%  { transform: translate(-30px, 20px) scale(0.95); }
-  100% { transform: translate(0, 0) scale(1); }
-}
-.animate-drift { animation: drift 20s ease-in-out infinite; }
-
-/* Marquee horizontal — défilement style ticker magazine */
-@keyframes marqueeScroll {
-  from { transform: translateX(0); }
-  to   { transform: translateX(-50%); }
-}
-.animate-marquee { animation: marqueeScroll 40s linear infinite; }
 
 /* Underline tracé qui apparaît au hover (CTA editorial secondaire).
    Utilisé pour les actions secondaires : retour, "voir plus", "ou nouvelle
@@ -197,6 +165,19 @@ body {
   transform: translateX(10px);
 }
 
+/* Étiquette de section (« Nombre de manches », « Classement »…) :
+   petites capitales lisibles au téléphone (12px mini, espacement modéré). */
+.label {
+  font-size: 0.75rem;         /* 12px */
+  line-height: 1.4;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+@media (min-width: 640px) {
+  .label { font-size: 0.8125rem; }   /* 13px */
+}
+
 /* Helper d'italique serif éditorial */
 .serif-italic {
   font-family: var(--font-serif);
@@ -208,6 +189,9 @@ body {
 /* Boutons (refonte UI : actions = boutons PLEINS, retours = pilules)       */
 /* ===================================================================== */
 
+/* Dans @layer components pour que les utilitaires Tailwind (w-full, px-4…)
+   puissent ajuster un bouton au cas par cas. */
+@layer components {
 /* Bouton d'action principal : plein, arrondi, grande zone de clic.
    La COULEUR se met via les utilitaires Tailwind (ex: bg-accent-green
    text-bg-primary) — cette classe ne gère que la forme/la taille. */
@@ -229,6 +213,28 @@ body {
 .btn-primary:active { transform: scale(0.99); }
 .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
 
+/* Bouton secondaire : même forme que .btn-primary, contour neutre. */
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  line-height: 1;
+  border-radius: 9999px;
+  padding: 0.9rem 2rem;
+  min-height: 52px;
+  cursor: pointer;
+  color: var(--color-text-primary);
+  background: var(--color-bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.btn-secondary:hover { border-color: rgba(255, 255, 255, 0.35); }
+.btn-secondary:active { transform: scale(0.99); }
+.btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
+
 /* Bouton retour / secondaire : pilule visible avec chevron (cible ≥ 44px). */
 .btn-back {
   display: inline-flex;
@@ -246,6 +252,7 @@ body {
 }
 .btn-back:hover { color: #fff; border-color: rgba(255, 255, 255, 0.25); }
 .btn-back svg { flex-shrink: 0; }
+}
 
 /* ===================================================================== */
 /* Accessibilité : focus clavier visible partout                           */
@@ -263,8 +270,6 @@ input:focus-visible,
 /* Accessibilité : respect de prefers-reduced-motion                       */
 /* ===================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  .animate-drift,
-  .animate-marquee,
   .animate-pulse-glow,
   .bar-visualizer {
     animation: none !important;

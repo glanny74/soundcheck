@@ -98,9 +98,12 @@ export async function fetchRoom(roomId) {
  * @param {(room:any) => void}      handlers.onRoom    - salon à jour
  * @param {(payload:any) => void}   handlers.onPlay    - signal « lancer l'extrait »
  *        émis par un joueur (Broadcast, éphémère) pour synchroniser la lecture.
- * @returns {{ unsubscribe: () => void, sendPlay: (payload:any) => void }}
+ * @param {(payload:any) => void}   handlers.onClock   - messages de calage
+ *        d'horloge entre les joueurs et l'hôte (ping / pong).
+ * @param {() => void}              handlers.onReady   - canal connecté (on peut émettre)
+ * @returns {{ unsubscribe: () => void, sendPlay: (payload:any) => void, sendClock: (payload:any) => void }}
  */
-export function subscribeToRoom(roomId, { onPlayers, onRoom, onPlay } = {}) {
+export function subscribeToRoom(roomId, { onPlayers, onRoom, onPlay, onClock, onReady } = {}) {
   const refreshPlayers = () => {
     if (onPlayers) fetchPlayers(roomId).then(onPlayers).catch(() => {})
   }
@@ -123,14 +126,23 @@ export function subscribeToRoom(roomId, { onPlayers, onRoom, onPlay } = {}) {
     .on('broadcast', { event: 'play' }, ({ payload }) => {
       if (onPlay) onPlay(payload)
     })
-    .subscribe()
+    .on('broadcast', { event: 'clock' }, ({ payload }) => {
+      if (onClock) onClock(payload)
+    })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED' && onReady) onReady()
+    })
 
   // Diffuse à tous les autres membres « lance l'extrait de la manche N ».
   const sendPlay = (payload) =>
     channel.send({ type: 'broadcast', event: 'play', payload })
 
+  const sendClock = (payload) =>
+    channel.send({ type: 'broadcast', event: 'clock', payload })
+
   return {
     unsubscribe: () => supabase.removeChannel(channel),
     sendPlay,
+    sendClock,
   }
 }

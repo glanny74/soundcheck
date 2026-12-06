@@ -22,36 +22,16 @@ export default function AuthLayout({
   step,
   title,
   italicWord,
-  accent = 'green',
   description,
   children,
   footer,
 }) {
-  const accentText =
-    accent === 'green'
-      ? 'text-accent-green'
-      : accent === 'purple'
-      ? 'text-accent-purple'
-      : accent === 'pink'
-      ? 'text-accent-pink'
-      : 'text-accent-blue'
-
   return (
     <motion.main
       key={`auth-${step}`}
       {...pageTransition}
       className="relative min-h-screen w-full overflow-hidden px-4 sm:px-10 py-6 sm:py-10"
     >
-      {/* Halo coloré en fond — couleur selon l'accent de l'écran */}
-      <div
-        className={`pointer-events-none absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full blur-[120px] animate-drift
-          ${accent === 'green' ? 'bg-accent-green/15' : ''}
-          ${accent === 'purple' ? 'bg-accent-purple/20' : ''}
-          ${accent === 'pink' ? 'bg-accent-pink/20' : ''}
-          ${accent === 'blue' ? 'bg-accent-blue/20' : ''}
-        `}
-        aria-hidden="true"
-      />
 
       <motion.div
         variants={staggerContainer}
@@ -75,7 +55,7 @@ export default function AuthLayout({
                        text-[56px] sm:text-[96px] lg:text-[120px]"
           >
             <span className="block text-text-primary">{title}</span>
-            <span className={`block serif-italic ${accentText} ml-[6%] sm:ml-[8%]`}>
+            <span className="block serif-italic text-accent-green ml-[6%] sm:ml-[8%]">
               {italicWord}
             </span>
           </motion.h1>

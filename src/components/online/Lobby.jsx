@@ -64,17 +64,13 @@ export default function Lobby({ room: initialRoom, onLeave, onConfigure, onGameS
       {...pageTransition}
       className="relative min-h-screen w-full overflow-hidden px-4 sm:px-10 py-6 sm:py-8"
     >
-      <div
-        className="pointer-events-none absolute -bottom-32 -left-32 w-[500px] h-[500px] rounded-full bg-accent-purple/15 blur-[120px] animate-drift"
-        aria-hidden="true"
-      />
 
       <header className="relative z-10 flex items-start justify-between gap-4">
         <button onClick={handleLeave} className="btn-back">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
           Quitter
         </button>
-        <p className="text-[11px] uppercase tracking-[0.3em] text-text-tertiary">
+        <p className="label text-text-tertiary">
           Salon{' '}
           <span className="serif-italic normal-case tracking-normal text-text-secondary">
             d'attente
@@ -85,7 +81,7 @@ export default function Lobby({ room: initialRoom, onLeave, onConfigure, onGameS
       <div className="relative z-10 mt-10 sm:mt-16 grid grid-cols-12 gap-8 lg:gap-16">
         {/* Code à partager */}
         <div className="col-span-12 lg:col-span-5">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-4">
+          <p className="label text-text-tertiary mb-4">
             Code du salon
           </p>
           <p className="font-display font-extrabold text-accent-green text-[64px] sm:text-[96px] leading-none tracking-[0.1em]">
@@ -100,7 +96,7 @@ export default function Lobby({ room: initialRoom, onLeave, onConfigure, onGameS
 
         {/* Joueurs connectés */}
         <div className="col-span-12 lg:col-span-7">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-5">
+          <p className="label text-text-tertiary mb-5">
             Joueurs{' '}
             <span className="serif-italic normal-case tracking-normal text-text-secondary">
               ({players.length}/{room.max_players})
@@ -113,19 +109,19 @@ export default function Lobby({ room: initialRoom, onLeave, onConfigure, onGameS
                 key={p.id}
                 className="flex items-center gap-4 border-b border-white/10 pb-3"
               >
-                <span className="serif-italic text-accent-purple text-lg w-8 shrink-0">
+                <span className="serif-italic text-accent-green text-lg w-8 shrink-0">
                   {String(i + 1).padStart(2, '0')}
                 </span>
                 <span className="font-medium text-lg text-text-primary flex-1 truncate">
                   {p.username}
                 </span>
                 {p.is_host && (
-                  <span className="text-[10px] uppercase tracking-[0.2em] text-accent-green">
+                  <span className="label text-accent-green">
                     hôte
                   </span>
                 )}
                 {playerId && p.user_id === playerId && (
-                  <span className="text-[10px] uppercase tracking-[0.2em] text-text-tertiary">
+                  <span className="label text-text-tertiary">
                     toi
                   </span>
                 )}

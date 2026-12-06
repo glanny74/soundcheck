@@ -85,7 +85,7 @@ export default function UserMenu({
             className={`
               w-8 h-8 rounded-full flex items-center justify-center
               font-display font-bold text-sm
-              ${isGuest ? 'bg-accent-pink/20 text-accent-pink' : 'bg-accent-green/20 text-accent-green'}
+              ${isGuest ? 'bg-white/10 text-text-secondary' : 'bg-accent-green/20 text-accent-green'}
             `}
           >
             {initial}
@@ -93,11 +93,11 @@ export default function UserMenu({
         )}
 
         <div className="text-left hidden sm:block">
-          <p className="text-[9px] uppercase tracking-[0.25em] text-text-tertiary">
+          <p className="label text-text-tertiary">
             {isGuest ? (
               <>
                 Mode{' '}
-                <span className="serif-italic normal-case tracking-normal text-accent-pink">
+                <span className="serif-italic normal-case tracking-normal text-accent-green">
                   invité
                 </span>
               </>
@@ -146,7 +146,7 @@ export default function UserMenu({
                 />
                 <MenuItem
                   number="02"
-                  accent="text-accent-purple"
+                  accent="text-accent-green"
                   label="Mon historique"
                   onClick={() => handleAction(onHistory)}
                 />
@@ -167,7 +167,7 @@ export default function UserMenu({
                 <div className="border-t border-white/5" />
                 <MenuItem
                   number={onHelp ? '04' : '03'}
-                  accent="text-accent-pink"
+                  accent="text-accent-green"
                   label="Se déconnecter"
                   onClick={() => handleAction(onLogout)}
                 />
@@ -175,7 +175,7 @@ export default function UserMenu({
             ) : (
               <>
                 <div className="px-4 py-3 border-b border-white/5">
-                  <p className="text-[10px] uppercase tracking-[0.25em] text-text-tertiary mb-1">
+                  <p className="label text-text-tertiary mb-1">
                     Mode{' '}
                     <span className="serif-italic normal-case tracking-normal">
                       invité
@@ -195,7 +195,7 @@ export default function UserMenu({
                 )}
                 <MenuItem
                   number={onHelp ? '02' : '01'}
-                  accent="text-accent-pink"
+                  accent="text-accent-green"
                   label="Quitter le mode invité"
                   onClick={() => handleAction(onLogout)}
                 />
@@ -211,7 +211,7 @@ export default function UserMenu({
 function MenuHeader({ displayName, email }) {
   return (
     <div className="px-4 py-3 border-b border-white/5">
-      <p className="text-[10px] uppercase tracking-[0.25em] text-text-tertiary mb-1">
+      <p className="label text-text-tertiary mb-1">
         Connecté{' '}
         <span className="serif-italic normal-case tracking-normal">en tant que</span>
       </p>

@@ -146,6 +146,8 @@ function AppContent() {
     setCurrentScreen(SCREENS.RESULTS)
   }
 
+  // Mêmes joueurs, retour au choix du mode avec les réglages déjà cochés
+  // (gameConfig est conservé et passé à ModeSelect en initialConfig).
   const handleReplay = () => {
     setPlayers((prev) => prev.map((p) => ({ ...p, score: 0 })))
     setCurrentScreen(SCREENS.MODE_SELECT)
@@ -231,7 +233,6 @@ function AppContent() {
   if (passwordRecovery) {
     return (
       <div className="min-h-screen bg-bg-primary text-text-primary">
-        <div className="grain-overlay" aria-hidden="true" />
         <ResetPassword
           onDone={() => {
             clearPasswordRecovery()
@@ -244,7 +245,6 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-bg-primary text-text-primary">
-      <div className="grain-overlay" aria-hidden="true" />
 
       <AnimatePresence mode="wait">
         {/* === Zone AUTH === */}
@@ -348,6 +348,8 @@ function AppContent() {
             players={players}
             onStart={handleModeChosen}
             onBack={handleModeBack}
+            // « Rejouer » : réglages de la partie précédente pré-sélectionnés
+            initialConfig={onlineConfiguring ? null : gameConfig}
           />
         )}
 

@@ -124,16 +124,47 @@ export const AVAILABLE_LANGUAGES = [
   { id: 'all', label: 'Tous' },
 ]
 
+/*
+  Cache nom d'artiste → id Deezer. Les id ne changent pas : les garder (en
+  mémoire et dans le navigateur) évite une recherche par artiste à chaque
+  partie, soit la moitié des requêtes du mode Genre.
+*/
+const ARTIST_IDS_STORAGE_KEY = 'sc_artist_ids'
+let artistIds = null
+
+function loadArtistIds() {
+  if (artistIds) return artistIds
+  try {
+    artistIds = JSON.parse(localStorage.getItem(ARTIST_IDS_STORAGE_KEY)) || {}
+  } catch {
+    artistIds = {}
+  }
+  return artistIds
+}
+
+async function getArtistIdByName(name) {
+  const ids = loadArtistIds()
+  if (ids[name]) return ids[name]
+  const results = await searchArtist(name)
+  if (!results.length) return null
+  // On prend le premier résultat (le plus pertinent selon Deezer)
+  ids[name] = results[0].id
+  try {
+    localStorage.setItem(ARTIST_IDS_STORAGE_KEY, JSON.stringify(ids))
+  } catch {
+    // Stockage indisponible (navigation privée…) : le cache reste en mémoire.
+  }
+  return ids[name]
+}
+
 /**
  * Récupère les top titres d'un artiste à partir de son nom (en deux étapes :
  * recherche puis top tracks). Renvoie [] si l'artiste n'a pas été trouvé.
  */
 async function getTopTracksByArtistName(name, limit = 15) {
   try {
-    const results = await searchArtist(name)
-    if (!results.length) return []
-    // On prend le premier résultat (le plus pertinent selon Deezer)
-    const artistId = results[0].id
+    const artistId = await getArtistIdByName(name)
+    if (!artistId) return []
     return await getArtistTopTracks(artistId, limit)
   } catch (err) {
     console.warn(`Impossible de récupérer les tracks pour ${name} :`, err)

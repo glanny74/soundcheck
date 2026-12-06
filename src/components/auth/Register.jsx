@@ -90,14 +90,13 @@ export default function Register({ onSwitchToLogin, onBack }) {
       step="inscription"
       title="Créer un"
       italicWord="compte."
-      accent="purple"
       description="Quelques secondes pour rejoindre la communauté SoundCheck."
       footer={
         <>
           Déjà inscrit ?{' '}
           <button
             onClick={onSwitchToLogin}
-            className="text-accent-purple hover:underline cursor-pointer font-medium"
+            className="inline-flex items-center min-h-[44px] text-accent-green hover:underline cursor-pointer font-medium"
           >
             Se connecter
           </button>
@@ -111,7 +110,7 @@ export default function Register({ onSwitchToLogin, onBack }) {
 
       {sent ? (
         <div className="space-y-4">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-accent-purple">
+          <p className="label text-accent-green">
             Inscription —{' '}
             <span className="serif-italic normal-case tracking-normal text-text-secondary">
               presque fini
@@ -201,7 +200,7 @@ export default function Register({ onSwitchToLogin, onBack }) {
         )}
 
         <div className="flex justify-end pt-2">
-          <button type="submit" disabled={loading} className="btn-primary bg-accent-purple text-text-primary">
+          <button type="submit" disabled={loading} className="btn-primary bg-accent-green text-bg-primary">
             {loading ? 'Création…' : 'Créer mon compte'}
           </button>
         </div>
@@ -209,7 +208,7 @@ export default function Register({ onSwitchToLogin, onBack }) {
 
       <div className="my-8 flex items-center gap-4">
         <div className="flex-1 h-px bg-white/10" />
-        <span className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary">
+        <span className="label text-text-tertiary">
           ou
         </span>
         <div className="flex-1 h-px bg-white/10" />
@@ -238,10 +237,10 @@ function FieldLine({ label, accent = 'purple', children }) {
   const focusBorder =
     accent === 'green'
       ? 'focus-within:border-accent-green'
-      : 'focus-within:border-accent-purple'
+      : 'focus-within:border-accent-green'
   return (
     <div className={`border-b border-white/10 pb-2 ${focusBorder} transition-colors`}>
-      <label className="block text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-1">
+      <label className="block label text-text-tertiary mb-1">
         {label}
       </label>
       {children}

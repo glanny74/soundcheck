@@ -23,16 +23,6 @@ export default function Welcome({ onLogin, onRegister, onGuest }) {
       {...pageTransition}
       className="relative min-h-screen w-full overflow-hidden flex flex-col"
     >
-      {/* Halos colorés en arrière-plan */}
-      <div
-        className="pointer-events-none absolute -top-40 -left-40 h-[520px] w-[520px] rounded-full bg-accent-purple/25 blur-[120px] animate-drift"
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none absolute -bottom-40 -right-40 h-[520px] w-[520px] rounded-full bg-accent-green/20 blur-[120px] animate-drift"
-        style={{ animationDelay: '-7s' }}
-        aria-hidden="true"
-      />
 
       <motion.div
         variants={staggerContainer}
@@ -49,12 +39,12 @@ export default function Welcome({ onLogin, onRegister, onGuest }) {
         </motion.div>
 
         <motion.h1
-          initial={{ opacity: 0, y: 60 }}
+          initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1, ease: EASE_OUT, delay: 0.1 }}
+          transition={{ duration: 0.8, ease: EASE_OUT }}
           className="mt-10 sm:mt-14 font-display font-extrabold text-text-primary
-                     leading-[0.85] tracking-[-0.04em]
-                     text-[64px] sm:text-[120px] lg:text-[160px]"
+                     leading-[0.9] tracking-[-0.03em]
+                     text-[56px] sm:text-[104px] lg:text-[136px]"
         >
           <span className="block">Bienvenue</span>
           <span className="block serif-italic text-text-secondary text-[28px] sm:text-[48px] lg:text-[64px] leading-none mt-2 ml-[6%]">
@@ -64,7 +54,7 @@ export default function Welcome({ onLogin, onRegister, onGuest }) {
 
         <motion.p
           variants={fadeUpChild}
-          className="mt-10 max-w-[440px] text-text-secondary text-base leading-relaxed"
+          className="mt-8 sm:mt-10 max-w-[440px] text-text-secondary text-lg leading-relaxed"
         >
           Crée un compte pour sauvegarder ton historique et grimper dans le
           classement.{' '}
@@ -73,58 +63,24 @@ export default function Welcome({ onLogin, onRegister, onGuest }) {
           </span>
         </motion.p>
 
-        {/* 3 CTAs editorial */}
+        {/* Actions : jouer tout de suite (principal), ou compte */}
         <motion.div
           variants={fadeUpChild}
-          className="mt-12 sm:mt-16 grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 max-w-3xl"
+          className="mt-10 sm:mt-12 flex flex-col gap-3 max-w-sm"
         >
-          <CTA
-            number="01"
-            accent="text-accent-green"
-            label="Se connecter"
-            description="J'ai déjà un compte."
-            onClick={onLogin}
-          />
-          <CTA
-            number="02"
-            accent="text-accent-purple"
-            label="Créer un compte"
-            description="Sauvegarder mes parties."
-            onClick={onRegister}
-          />
-          <CTA
-            number="03"
-            accent="text-accent-pink"
-            label="Jouer en invité"
-            description="Sans inscription."
-            onClick={onGuest}
-          />
+          <button onClick={onGuest} className="btn-primary bg-accent-green text-bg-primary w-full">
+            Jouer sans compte
+          </button>
+          <div className="grid grid-cols-2 gap-3">
+            <button onClick={onLogin} className="btn-secondary w-full px-4">
+              Se connecter
+            </button>
+            <button onClick={onRegister} className="btn-secondary w-full px-4">
+              Créer un compte
+            </button>
+          </div>
         </motion.div>
       </motion.div>
     </motion.main>
-  )
-}
-
-function CTA({ number, accent, label, description, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className="group relative text-left p-6 rounded-2xl border border-white/5
-                 bg-bg-card/40 backdrop-blur-sm hover:bg-bg-card/80 hover:border-white/15
-                 transition-all duration-300 cursor-pointer"
-    >
-      <span className={`serif-italic ${accent} text-2xl block mb-3`}>
-        {number}
-      </span>
-      <span className="font-display font-bold text-2xl text-text-primary block leading-tight mb-2">
-        {label}
-      </span>
-      <span className="text-sm text-text-secondary block">{description}</span>
-      <span
-        className={`absolute bottom-4 right-4 ${accent} text-2xl group-hover:translate-x-1 transition-transform`}
-      >
-        →
-      </span>
-    </button>
   )
 }

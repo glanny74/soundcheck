@@ -4,6 +4,12 @@ import HowToPlay from './HowToPlay'
 import LogoSymbol from './ui/LogoSymbol'
 import UserMenu from './ui/UserMenu'
 import {
+  MAX_PLAYERS,
+  modesCountLabel,
+  roundsLabel,
+  SAMPLE_DURATION_S,
+} from '../utils/gameRules'
+import {
   EASE_OUT,
   fadeUpChild,
   pageTransition,
@@ -11,32 +17,12 @@ import {
 } from '../utils/motion'
 
 /*
-  Home — refonte editorial magazine.
+  Home — écran d'accueil.
   ---------------------------------------------------------------------------
-  Mise en page : grille 12 colonnes avec contenu décalé à gauche (col 1-7) et
-  espace négatif à droite (col 8-12) qui accueille un label "Vol. 01 / 2026"
-  pour évoquer la une d'un magazine.
-
-  Le titre est le logo vertical (public/logo/soundcheck-logo-vertical.svg),
-  le bandeau du haut affiche le symbole seul.
-
-  Le CTA n'est plus un gros bouton plein — c'est un lien stylé éditorial
-  avec underline tracé au hover et flèche qui glisse.
-
-  Un marquee en bas fait défiler des termes pour évoquer un ticker magazine.
+  Logo vertical, une phrase d'accroche, les infos clés (lues dans
+  utils/gameRules.js pour rester à jour) et les deux boutons de jeu, en
+  pleine largeur sur téléphone.
 */
-
-const MARQUEE_ITEMS = [
-  'Blind test',
-  'Multijoueur',
-  'Catalogue mondial',
-  '4 modes de jeu',
-  'Réflexes',
-  'Top 100',
-  '8 secondes',
-  'Réponse + joueur',
-  'Tous les genres',
-]
 
 export default function Home({
   onStart,
@@ -57,16 +43,6 @@ export default function Home({
       {...pageTransition}
       className="relative min-h-screen w-full overflow-hidden flex flex-col"
     >
-      {/* Halos colorés qui dérivent lentement en arrière-plan */}
-      <div
-        className="pointer-events-none absolute -top-40 -left-40 h-[520px] w-[520px] rounded-full bg-accent-purple/25 blur-[120px] animate-drift"
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none absolute -bottom-40 -right-40 h-[520px] w-[520px] rounded-full bg-accent-green/20 blur-[120px] animate-drift"
-        style={{ animationDelay: '-7s' }}
-        aria-hidden="true"
-      />
 
       {/* Bandeau du haut : version + édition à droite, signature à gauche
           z-20 (et non z-10) pour que le stacking context du top bar passe
@@ -98,20 +74,20 @@ export default function Home({
         </motion.div>
       </motion.div>
 
-      {/* Contenu central — grille 12 colonnes asymétrique */}
-      <div className="relative z-10 px-4 sm:px-10 mt-10 sm:mt-20 grid grid-cols-12 gap-6 flex-1">
-        {/* Bloc gauche : titre + description + CTA */}
-        <div className="col-span-12 lg:col-span-8">
+      {/* Contenu central */}
+      <div className="relative z-10 px-4 sm:px-10 mt-10 sm:mt-16 pb-12 flex-1">
+        {/* Centré sur téléphone, aligné à gauche à partir de sm */}
+        <div className="max-w-xl mx-auto sm:mx-0 text-center sm:text-left">
           {/* Logo vertical (symbole au-dessus du texte), même entrée
               que l'ancien titre : montée + fondu */}
           <h1>
             <motion.img
               src="/logo/soundcheck-logo-vertical.svg"
               alt="SoundCheck"
-              initial={{ opacity: 0, y: 80 }}
+              initial={{ opacity: 0, y: 40 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 1, ease: EASE_OUT, delay: 0.1 }}
-              className="w-56 sm:w-80 lg:w-[420px] h-auto"
+              transition={{ duration: 0.8, ease: EASE_OUT }}
+              className="w-56 sm:w-80 lg:w-[420px] h-auto mx-auto sm:mx-0"
             />
           </h1>
 
@@ -120,81 +96,54 @@ export default function Home({
             variants={fadeUpChild}
             initial="initial"
             animate="animate"
-            transition={{ delay: 0.7, duration: 0.6, ease: EASE_OUT }}
-            className="mt-10 max-w-[420px] text-base sm:text-lg text-text-secondary leading-relaxed"
+            transition={{ delay: 0.3, duration: 0.5, ease: EASE_OUT }}
+            className="mt-8 sm:mt-10 max-w-[440px] mx-auto sm:mx-0 text-lg sm:text-xl text-text-secondary leading-relaxed"
           >
-            Réunis tes amis, lance un extrait de 8 secondes et défiez-vous
-            pour deviner le morceau en premier. Multijoueur local, catalogue
-            mondial.
+            Réunis tes amis, lance un extrait de {SAMPLE_DURATION_S} secondes
+            et défiez-vous pour deviner le morceau en premier.
+          </motion.p>
+
+          {/* Infos clés, en une ligne */}
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.4, duration: 0.5, ease: EASE_OUT }}
+            className="mt-4 text-sm sm:text-base text-text-tertiary"
+          >
+            1 à {MAX_PLAYERS} joueurs · {modesCountLabel().toLowerCase()} modes · {roundsLabel()} manches
           </motion.p>
 
           {/* CTA principal + lien secondaire d'aide */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ delay: 1.0, duration: 0.6, ease: EASE_OUT }}
-            className="mt-10 sm:mt-12 flex flex-col items-start gap-5"
+            transition={{ delay: 0.5, duration: 0.5, ease: EASE_OUT }}
+            className="mt-10 flex flex-col gap-3 max-w-sm mx-auto sm:mx-0"
           >
-            <button onClick={onStart} className="btn-primary bg-accent-green text-bg-primary">
+            <button onClick={onStart} className="btn-primary bg-accent-green text-bg-primary w-full">
               Jouer en local
             </button>
 
             {/* Multijoueur en ligne : ouvert aux comptes et aux invités
                 (l'invité choisit son nom de joueur sur l'écran suivant). */}
             {onOnline && (
-              <button onClick={onOnline} className="btn-primary bg-accent-purple text-text-primary">
+              <button onClick={onOnline} className="btn-secondary w-full">
                 Jouer en ligne
               </button>
             )}
 
-            {/* Lien secondaire : ouvre le modal des règles. Discret pour ne
-                pas concurrencer le CTA principal, mais visible pour les
-                nouveaux joueurs qui cherchent un fil d'introduction. */}
+            {/* Lien secondaire : ouvre le modal des règles. */}
             <button
               onClick={() => setShowHelp(true)}
-              className="editorial-link group cursor-pointer
-                         text-[11px] uppercase tracking-[0.3em] text-text-tertiary
-                         hover:text-text-secondary transition-colors"
+              className="mt-2 self-center min-h-[44px] px-4 cursor-pointer text-base
+                         text-text-secondary underline underline-offset-4 decoration-white/25
+                         hover:text-text-primary transition-colors"
             >
-              <span>
-                Comment{' '}
-                <span className="serif-italic normal-case tracking-normal text-text-secondary">
-                  ça se joue
-                </span>{' '}
-                ?
-              </span>
+              Comment ça se joue ?
             </button>
           </motion.div>
         </div>
 
-        {/* Bloc droit : "fiche editoriale" — chiffres clés style magazine */}
-        <motion.aside
-          initial={{ opacity: 0, x: 30 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 1.2, duration: 0.8, ease: EASE_OUT }}
-          className="hidden lg:flex col-span-4 flex-col gap-8 pt-4"
-        >
-          <Fact
-            number="01"
-            label="Joueurs simultanés"
-            value="1 → 5"
-          />
-          <Fact
-            number="02"
-            label="Modes de jeu"
-            value="Quatre"
-          />
-          <Fact
-            number="03"
-            label="Durée d'un extrait"
-            value="8 sec."
-          />
-          <Fact
-            number="04"
-            label="Manches"
-            value="5 · 10 · 15"
-          />
-        </motion.aside>
       </div>
 
       {/* Modal "Comment jouer ?" — ouvert via le lien sous le CTA ou via
@@ -203,46 +152,7 @@ export default function Home({
         {showHelp && <HowToPlay onClose={() => setShowHelp(false)} />}
       </AnimatePresence>
 
-      {/* Marquee bas : ticker magazine */}
-      {/* Note : passé de absolute à relative pour ne plus chevaucher le contenu
-         sur petits écrans. Avec flex flex-col + flex-1 sur le contenu, il vient
-         naturellement coller en bas du viewport. */}
-      <div className="relative z-10 mt-10 sm:mt-0 border-t border-white/5 bg-bg-primary/60 backdrop-blur-sm py-4 overflow-hidden">
-        <div className="flex w-max animate-marquee">
-          {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map(
-            (item, i) => (
-              <span
-                key={i}
-                className="px-4 sm:px-6 text-xs sm:text-sm uppercase tracking-[0.25em] text-text-tertiary whitespace-nowrap"
-              >
-                {item}{' '}
-                <span className="serif-italic normal-case tracking-normal text-text-muted">
-                  ·
-                </span>
-              </span>
-            )
-          )}
-        </div>
-      </div>
     </motion.main>
   )
 }
 
-/* ----- Sous-composant : "fait" éditorial avec numéro italique ----- */
-function Fact({ number, label, value }) {
-  return (
-    <div className="flex items-baseline gap-4 border-t border-white/10 pt-4">
-      <span className="serif-italic text-accent-purple text-2xl">
-        {number}
-      </span>
-      <div>
-        <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-1">
-          {label}
-        </p>
-        <p className="font-display font-semibold text-2xl text-text-primary">
-          {value}
-        </p>
-      </div>
-    </div>
-  )
-}

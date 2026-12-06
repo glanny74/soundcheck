@@ -12,7 +12,7 @@ import {
   Écran Profile — fiche utilisateur editorial.
   ---------------------------------------------------------------------------
   Affiche :
-   - Avatar (photo Google ou initiale dans un cercle gradient)
+   - Avatar (photo Google ou initiale dans un cercle vert)
    - Pseudo en gros, email en sous-titre
    - 4 cartes de stats : parties jouées / score total / victoires / taux victoire
    - Métadonnées : date de création, provider (email ou Google)
@@ -54,10 +54,6 @@ export default function Profile({ onBack, onStart }) {
       {...pageTransition}
       className="relative min-h-screen w-full overflow-hidden px-4 sm:px-10 py-6 sm:py-10"
     >
-      <div
-        className="pointer-events-none absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full bg-accent-green/15 blur-[120px] animate-drift"
-        aria-hidden="true"
-      />
 
       <motion.div
         variants={staggerContainer}
@@ -104,7 +100,7 @@ export default function Profile({ onBack, onStart }) {
           ) : (
             <div
               className="w-32 h-32 sm:w-40 sm:h-40 rounded-full
-                         bg-gradient-to-br from-accent-green to-accent-purple
+                         bg-accent-green
                          flex items-center justify-center
                          shadow-2xl shadow-accent-green/20"
             >
@@ -115,7 +111,7 @@ export default function Profile({ onBack, onStart }) {
           )}
 
           <div className="text-center sm:text-left">
-            <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-2">
+            <p className="label text-text-tertiary mb-2">
               Pseudo
             </p>
             <p className="font-display font-bold text-3xl sm:text-4xl text-text-primary">
@@ -136,7 +132,7 @@ export default function Profile({ onBack, onStart }) {
             variants={fadeUpChild}
             className="mt-12 p-6 sm:p-8 bg-bg-card/60 border border-white/5 rounded-2xl"
           >
-            <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3">
+            <p className="label text-text-tertiary mb-3">
               Première partie{' '}
               <span className="serif-italic normal-case tracking-normal text-accent-green">
                 à venir
@@ -173,19 +169,19 @@ export default function Profile({ onBack, onStart }) {
             number="02"
             label="Score total"
             value={profile.totalScore || 0}
-            accent="text-accent-purple"
+            accent="text-accent-green"
           />
           <StatCard
             number="03"
             label="Victoires"
             value={profile.gamesWon || 0}
-            accent="text-accent-pink"
+            accent="text-accent-green"
           />
           <StatCard
             number="04"
             label="Taux de victoire"
             value={`${winRate}%`}
-            accent="text-accent-blue"
+            accent="text-accent-green"
           />
         </motion.div>
 
@@ -220,7 +216,7 @@ function StatCard({ number, label, value, accent }) {
   return (
     <div className="bg-bg-card/60 backdrop-blur-sm border border-white/5 rounded-2xl p-6">
       <p className={`serif-italic ${accent} text-2xl mb-3`}>{number}</p>
-      <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-2">
+      <p className="label text-text-tertiary mb-2">
         {label}
       </p>
       <p className="font-display font-bold text-3xl tabular-nums">{value}</p>
@@ -231,7 +227,7 @@ function StatCard({ number, label, value, accent }) {
 function Meta({ label, value }) {
   return (
     <div className="border-t border-white/10 pt-3">
-      <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-1">
+      <p className="label text-text-tertiary mb-1">
         {label}
       </p>
       <p className="font-display font-semibold text-base">{value}</p>

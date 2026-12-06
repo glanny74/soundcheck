@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toDate } from '../../supabase/db'
 import { useAuth } from '../../hooks/useAuth'
 import { useGameHistory } from '../../hooks/useGameHistory'
+import { getMode } from '../../utils/gameRules'
 import {
   fadeUpChild,
   pageTransition,
@@ -19,14 +20,6 @@ import {
   - Click sur une partie → expand inline pour voir le détail des joueurs
 */
 
-// Mapping mode → label affichable + couleur d'accent
-const MODE_LABELS = {
-  artist: { label: 'Artiste solo', accent: 'text-accent-purple' },
-  multi: { label: 'Multi-artistes', accent: 'text-accent-blue' },
-  genre: { label: 'Par genre', accent: 'text-accent-pink' },
-  random: { label: 'Aléatoire', accent: 'text-accent-green' },
-  otaku: { label: 'Otaku', accent: 'text-accent-otaku' },
-}
 
 export default function History({ onBack }) {
   const { user } = useAuth()
@@ -39,10 +32,6 @@ export default function History({ onBack }) {
       {...pageTransition}
       className="relative min-h-screen w-full overflow-hidden px-4 sm:px-10 py-6 sm:py-10"
     >
-      <div
-        className="pointer-events-none absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full bg-accent-purple/15 blur-[120px] animate-drift"
-        aria-hidden="true"
-      />
 
       <motion.div
         variants={staggerContainer}
@@ -70,7 +59,7 @@ export default function History({ onBack }) {
                      text-[52px] sm:text-[96px] lg:text-[120px]"
         >
           <span className="block text-text-primary">Mon</span>
-          <span className="block serif-italic text-accent-purple ml-[8%]">
+          <span className="block serif-italic text-accent-green ml-[8%]">
             historique.
           </span>
         </motion.h1>
@@ -105,7 +94,7 @@ export default function History({ onBack }) {
           <>
             <motion.p
               variants={fadeUpChild}
-              className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mt-12 mb-6 pb-3 border-b border-white/10"
+              className="label text-text-tertiary mt-12 mb-6 pb-3 border-b border-white/10"
             >
               {games.length}{' '}
               <span className="serif-italic normal-case tracking-normal text-text-secondary">
@@ -130,7 +119,7 @@ export default function History({ onBack }) {
                   <span>
                     {loadingMore ? 'Chargement…' : 'Voir plus'}
                   </span>
-                  <span className="arrow text-accent-purple text-2xl leading-none">↓</span>
+                  <span className="arrow text-accent-green text-2xl leading-none">↓</span>
                 </button>
               </div>
             )}
@@ -151,7 +140,7 @@ function CenteredMessage({ text, isError }) {
       variants={fadeUpChild}
       className={`
         mt-12 text-center text-base
-        ${isError ? 'text-accent-pink' : 'text-text-secondary'}
+        ${isError ? 'text-danger' : 'text-text-secondary'}
       `}
     >
       <span className="serif-italic">
@@ -165,9 +154,10 @@ function CenteredMessage({ text, isError }) {
 /* ----- Carte d'une partie : header + détail au clic ----- */
 function GameCard({ game, index }) {
   const [expanded, setExpanded] = useState(false)
-  const modeConf = MODE_LABELS[game.mode] || {
-    label: game.mode,
-    accent: 'text-text-secondary',
+  const mode = getMode(game.mode)
+  const modeConf = {
+    label: mode?.label ?? game.mode,
+    accent: mode?.text ?? 'text-text-secondary',
   }
 
   const playedDate = toDate(game.playedAt)
@@ -205,7 +195,7 @@ function GameCard({ game, index }) {
               <span className={`serif-italic ${modeConf.accent} text-sm`}>
                 {String(index + 1).padStart(2, '0')}
               </span>
-              <p className="text-[10px] uppercase tracking-[0.25em] text-text-tertiary">
+              <p className="label text-text-tertiary">
                 {dateStr}
               </p>
             </div>
@@ -231,7 +221,7 @@ function GameCard({ game, index }) {
           </div>
 
           <div className="text-right shrink-0">
-            <p className="text-[10px] uppercase tracking-[0.25em] text-text-tertiary mb-1">
+            <p className="label text-text-tertiary mb-1">
               Ton score
             </p>
             <p
@@ -281,7 +271,7 @@ function GameCard({ game, index }) {
           </div>
 
           {/* Tableau scores complet */}
-          <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-3">
+          <p className="label text-text-tertiary mb-3">
             Tableau des{' '}
             <span className="serif-italic normal-case tracking-normal text-text-secondary">
               scores
@@ -301,7 +291,7 @@ function GameCard({ game, index }) {
                     </span>
                     <span className="font-medium">{p.name}</span>
                     {p.isHost && (
-                      <span className="serif-italic text-accent-purple text-xs">
+                      <span className="serif-italic text-accent-green text-xs">
                         toi
                       </span>
                     )}
@@ -321,7 +311,7 @@ function GameCard({ game, index }) {
 function Detail({ label, value }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-1">
+      <p className="label text-text-tertiary mb-1">
         {label}
       </p>
       <p className="font-medium text-sm text-text-primary truncate" title={String(value)}>

@@ -51,12 +51,11 @@ export default function ResetPassword({ onDone }) {
       step="réinitialisation"
       title="Nouveau"
       italicWord="mot de passe."
-      accent="blue"
       description="Choisis un nouveau mot de passe pour ton compte SoundCheck."
     >
       {done ? (
         <div className="space-y-4">
-          <p className="text-[10px] uppercase tracking-[0.3em] text-accent-blue">
+          <p className="label text-accent-green">
             Mot de passe modifié{' '}
             <span className="serif-italic normal-case tracking-normal text-text-secondary">
               c'est fait
@@ -70,7 +69,7 @@ export default function ResetPassword({ onDone }) {
             retourner jouer.
           </p>
           <div className="flex justify-end pt-2">
-            <button onClick={onDone} className="btn-primary bg-accent-blue text-text-primary">
+            <button onClick={onDone} className="btn-primary bg-accent-green text-bg-primary">
               Continuer
             </button>
           </div>
@@ -108,7 +107,7 @@ export default function ResetPassword({ onDone }) {
           )}
 
           <div className="flex justify-end pt-2">
-            <button type="submit" disabled={loading} className="btn-primary bg-accent-blue text-text-primary">
+            <button type="submit" disabled={loading} className="btn-primary bg-accent-green text-bg-primary">
               {loading ? 'Enregistrement…' : 'Enregistrer'}
             </button>
           </div>
@@ -121,8 +120,8 @@ export default function ResetPassword({ onDone }) {
 /* ----- Champ « ligne tracée » éditorial (accent bleu) ----- */
 function FieldLine({ label, children }) {
   return (
-    <div className="border-b border-white/10 pb-2 focus-within:border-accent-blue transition-colors">
-      <label className="block text-[10px] uppercase tracking-[0.3em] text-text-tertiary mb-1">
+    <div className="border-b border-white/10 pb-2 focus-within:border-accent-green transition-colors">
+      <label className="block label text-text-tertiary mb-1">
         {label}
       </label>
       {children}
