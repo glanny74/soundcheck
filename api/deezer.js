@@ -14,6 +14,12 @@
   cas d'usage répété (mêmes recherches, mêmes top tracks).
 */
 
+// Seuls les appels dont le jeu a besoin sont relayés : recherche (titres ou
+// artistes) et top titres d'un artiste. Sans cette liste, n'importe quel site
+// pourrait se servir du proxy pour interroger toute l'API Deezer.
+const ALLOWED_PATH = /^\/(search(\/artist)?|artist\/\d+\/top)(\?[^#]*)?$/
+const MAX_PATH_LENGTH = 300
+
 export default async function handler(req, res) {
   const { path } = req.query
 
@@ -21,9 +27,8 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Paramètre "path" manquant.' })
   }
 
-  // Sécurité minimale : on ne relaie que les chemins commençant par /
-  if (!path.startsWith('/')) {
-    return res.status(400).json({ error: 'Path doit commencer par /' })
+  if (path.length > MAX_PATH_LENGTH || !ALLOWED_PATH.test(path)) {
+    return res.status(400).json({ error: 'Chemin non autorisé.' })
   }
 
   try {
@@ -39,14 +44,12 @@ export default async function handler(req, res) {
 
     const data = await response.json()
 
-    // Headers CORS — au cas où, même si on reste sur le même domaine
-    res.setHeader('Access-Control-Allow-Origin', '*')
     // Cache CDN 60s + stale-while-revalidate pour réactivité
     res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300')
 
     return res.status(200).json(data)
   } catch (err) {
     console.error('Proxy Deezer error:', err)
-    return res.status(500).json({ error: err.message })
+    return res.status(500).json({ error: 'Deezer est injoignable.' })
   }
 }
