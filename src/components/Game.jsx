@@ -322,10 +322,12 @@ export default function Game({ players, config, onFinish }) {
     attachAnalyser(audio).then(setAnalyser)
     audio.play().catch((err) => console.warn('Lecture audio refusée :', err))
 
-    // Filet de sécurité : si la lecture ne démarre jamais (audio en erreur...),
-    // on démarre quand même au bout d'un délai pour ne pas bloquer la partie.
+    // Filet de sécurité : si la lecture ne démarre jamais, on démarre quand même
+    // pour ne pas bloquer la partie. Délai long : sur un réseau lent, mieux vaut
+    // attendre la musique que lancer le chrono sans son. Un fichier en erreur,
+    // lui, démarre tout de suite (onError).
     clearTimeout(bufferFallbackRef.current)
-    bufferFallbackRef.current = setTimeout(() => beginPlayingTimers(), 6000)
+    bufferFallbackRef.current = setTimeout(() => beginPlayingTimers(), 15000)
   }
 
   // Démarre les chronos quand la lecture commence VRAIMENT. Idempotent :
@@ -538,9 +540,10 @@ export default function Game({ players, config, onFinish }) {
         preload="auto"
         onPlaying={handleAudioStarted}
         onError={() => {
-          // Audio indisponible (404, format non supporté...) : on ne bloque
-          // pas la manche, le filet de sécurité démarrera les chronos.
+          // Audio indisponible (404, format non supporté...) : inutile
+          // d'attendre, on joue la manche sans son plutôt que de la bloquer.
           console.warn('Audio indisponible pour cette manche.')
+          if (phase === 'buffering') beginPlayingTimers()
         }}
       />
 

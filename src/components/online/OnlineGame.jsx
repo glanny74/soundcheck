@@ -62,7 +62,10 @@ const QUESTION_S = QUESTION_TIME_S
 const LEAD_MIN_MS = 600
 const LEAD_MAX_MS = 2500
 // Attente maximale que l'extrait soit prêt chez tous les joueurs avant le départ.
-const READY_TIMEOUT_MS = 3000
+const READY_TIMEOUT_MS = 8000
+// Au-delà de ce retard sur le départ commun, un appareil joue l'extrait en
+// entier (décalé) plutôt que d'en perdre le début, voire tout.
+const LATE_RESTART_MS = 1500
 // Écart toléré entre la lecture d'un appareil et la position commune.
 const DRIFT_TOLERANCE_S = 0.2
 // Calage de l'horloge sur celle de l'hôte : rafale au début, puis une mesure
@@ -86,6 +89,9 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
   const [armed, setArmed] = useState(false) // le son a été « activé » sur cet appareil
   const [sampleLive, setSampleLive] = useState(false) // l'extrait est en train de jouer
   const [waitingOthers, setWaitingOthers] = useState(false) // départ en attente des autres
+  // Son de la manche sur cet appareil : 'idle' | 'loading' (extrait en chargement)
+  // | 'ready' (départ imminent) | 'live' (le son sort, le chrono tourne)
+  const [soundStatus, setSoundStatus] = useState('idle')
   const [timeLeft, setTimeLeft] = useState(QUESTION_S)
   const [prepError, setPrepError] = useState('')
 
@@ -107,6 +113,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
   const playbackRef = useRef(null) // départ programmé : { round, startAt (heure hôte) }
   const pendingPlayRef = useRef(null) // dernier départ annoncé par un autre joueur
   const startTimerRef = useRef(null)
+  const elementTimerRef = useRef(null) // départ de la balise <audio> (secours)
   const liveRef = useRef(false) // balise <audio> : l'extrait est en cours
   const stopClipRef = useRef(() => {}) // arrête l'extrait Web Audio en cours
   const elementUrlRef = useRef(null) // fichier chargé dans la balise <audio>
@@ -125,6 +132,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
   // Liens audio de toutes les manches (index 0 = manche 1), envoyés par l'hôte :
   // uniquement les fichiers, jamais les titres, propositions ou réponses.
   const audioPlanRef = useRef(null)
+  const soundStartRef = useRef(0) // instant local où l'extrait démarre sur cet appareil
 
   const hostNow = () => Date.now() + clockOffsetRef.current
   const toLocalTime = (hostTime) => hostTime - clockOffsetRef.current
@@ -139,6 +147,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
   function clearTimers() {
     clearTimeout(sampleTimerRef.current)
     clearTimeout(startTimerRef.current)
+    clearTimeout(elementTimerRef.current)
     clearInterval(countdownRef.current)
   }
 
@@ -280,6 +289,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
       setResult(null)
       setMyAnswer(null)
       setHasPlayed(false)
+      setSoundStatus('idle')
       setTimeLeft(QUESTION_S)
       loadRound(room.current_round)
     }
@@ -392,22 +402,49 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
     if (current && current.round === r.round_number && current.startAt <= startAt) return
     playbackRef.current = { round: r.round_number, startAt }
     setHasPlayed(true)
-
-    const localStart = toLocalTime(startAt)
-    clearTimeout(sampleTimerRef.current)
-    sampleTimerRef.current = setTimeout(stopSample, Math.max(0, localStart + SAMPLE_MS - Date.now()))
-    beginCountdown(localStart + QUESTION_S * 1000)
+    setSoundStatus('loading')
     playCurrent()
   }
 
-  // (Re)lance le son du départ programmé, à la position commune.
+  // Instant (local) où l'extrait doit démarrer sur cet appareil : le départ
+  // commun, ou tout de suite s'il est déjà trop loin (extrait arrivé en retard)
+  // pour que le joueur l'entende en entier.
+  function soundStartFor(playback) {
+    const commonStart = toLocalTime(playback.startAt)
+    return Date.now() - commonStart > LATE_RESTART_MS ? Date.now() + 100 : commonStart
+  }
+
+  // Le chrono et la fin de l'extrait partent du moment où le son SORT sur cet
+  // appareil, pas de l'appui : un extrait encore en chargement ne fait plus
+  // perdre de temps de réponse.
+  function startRoundClock(soundStart, playback) {
+    soundStartRef.current = soundStart
+    setSoundStatus('ready')
+    clearTimeout(startTimerRef.current)
+    startTimerRef.current = setTimeout(() => {
+      if (playbackRef.current !== playback) return
+      setSoundStatus('live')
+      setSampleLive(true)
+      beginCountdown(soundStart + QUESTION_S * 1000)
+    }, Math.max(0, soundStart - Date.now()))
+    clearTimeout(sampleTimerRef.current)
+    sampleTimerRef.current = setTimeout(stopSample, Math.max(0, soundStart + SAMPLE_MS - Date.now()))
+  }
+
+  // (Re)lance le son du départ programmé.
   function playCurrent() {
     const r = roundRef.current
     const playback = playbackRef.current
-    if (!r || !r.audio || !playback || playback.round !== r.round_number) return
+    if (!r || !playback || playback.round !== r.round_number) return
+    if (!r.audio) {
+      startRoundClock(toLocalTime(playback.startAt), playback) // pas d'extrait : on joue quand même
+      return
+    }
 
     if (canDecodeClip(r.audio)) {
       preloadClip(r.audio)
+        // Réseau instable : une seconde tentative avant le plan B.
+        .catch(() => preloadClip(r.audio))
         .then(async (buffer) => {
           if (playbackRef.current !== playback) return // départ remplacé entre-temps
           if (!(await ensureAudioRunning())) {
@@ -416,14 +453,9 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
           }
           if (playbackRef.current !== playback) return
           stopClipRef.current()
-          const localStart = toLocalTime(playback.startAt)
-          stopClipRef.current = playClipAt(buffer, localStart, SAMPLE_DURATION_S)
-          // Les barres s'animent au moment où le son sort.
-          clearTimeout(startTimerRef.current)
-          startTimerRef.current = setTimeout(
-            () => setSampleLive(true),
-            Math.max(0, localStart - Date.now())
-          )
+          const soundStart = soundStartFor(playback)
+          stopClipRef.current = playClipAt(buffer, soundStart, SAMPLE_DURATION_S)
+          startRoundClock(soundStart, playback)
         })
         .catch(() => playWithElement(r.audio, playback))
     } else {
@@ -440,17 +472,15 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
       audio.src = url
       audio.load()
     }
-    const localStart = toLocalTime(playback.startAt)
-    clearTimeout(startTimerRef.current)
-    startTimerRef.current = setTimeout(() => {
+    const soundStart = soundStartFor(playback)
+    startRoundClock(soundStart, playback)
+    clearTimeout(elementTimerRef.current)
+    elementTimerRef.current = setTimeout(() => {
       if (playbackRef.current !== playback) return
-      const position = (Date.now() - localStart) / 1000
-      if (position >= SAMPLE_DURATION_S) return
       liveRef.current = true
-      setSampleLive(true)
-      audio.currentTime = Math.max(0, position)
+      audio.currentTime = Math.max(0, (Date.now() - soundStart) / 1000)
       Promise.resolve(audio.play()).catch(() => setArmed(false))
-    }, Math.max(0, localStart - Date.now()))
+    }, Math.max(0, soundStart - Date.now()))
   }
 
   // Balise <audio> : recale la lecture si elle s'écarte de la position commune
@@ -459,7 +489,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
     const audio = audioRef.current
     const playback = playbackRef.current
     if (!audio || !playback || !liveRef.current || audio.seeking) return
-    const expected = (hostNow() - playback.startAt) / 1000
+    const expected = (Date.now() - soundStartRef.current) / 1000
     if (expected >= SAMPLE_DURATION_S) return stopSample()
     if (Math.abs(audio.currentTime - expected) > DRIFT_TOLERANCE_S) {
       audio.currentTime = Math.max(0, expected)
@@ -470,6 +500,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
     liveRef.current = false
     setSampleLive(false)
     clearTimeout(startTimerRef.current)
+    clearTimeout(elementTimerRef.current)
     stopClipRef.current()
     stopClipRef.current = () => {}
     if (audioRef.current) audioRef.current.pause()
@@ -779,13 +810,20 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
                         active={sampleLive}
                         className="h-12 sm:h-14"
                       />
-                      <span
-                        className={`font-display font-bold text-6xl sm:text-7xl tabular-nums ${
-                          timeLeft <= 5 ? 'text-danger' : 'text-text-primary'
-                        }`}
-                      >
-                        {timeLeft}
-                      </span>
+                      {/* Le chrono n'apparaît qu'une fois le son lancé ici. */}
+                      {soundStatus === 'live' ? (
+                        <span
+                          className={`font-display font-bold text-6xl sm:text-7xl tabular-nums ${
+                            timeLeft <= 5 ? 'text-danger' : 'text-text-primary'
+                          }`}
+                        >
+                          {timeLeft}
+                        </span>
+                      ) : (
+                        <span className="label text-text-secondary w-32">
+                          {soundStatus === 'ready' ? 'Ça commence…' : "Chargement de l'extrait…"}
+                        </span>
+                      )}
                     </div>
 
                     <p className="text-center label text-text-tertiary mb-6">

@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
-import { fetchPlayers, leaveRoom, subscribeToRoom } from '../../realtime/roomService'
+import { fetchPlayers, fetchRoom, leaveRoom, subscribeToRoom } from '../../realtime/roomService'
 import { pageTransition } from '../../utils/motion'
 
 /*
@@ -29,21 +29,39 @@ export default function Lobby({ room: initialRoom, onLeave, onConfigure, onGameS
   useEffect(() => {
     fetchPlayers(room.id).then(setPlayers).catch(() => {})
 
+    let handled = false
+    const handleRoom = (r) => {
+      if (handled) return
+      setRoom(r)
+      // L'hôte a quitté / salon abandonné → on prévient et on sort.
+      if (r.status === 'abandoned' && !isHost) {
+        handled = true
+        setNotice("L'hôte a quitté le salon.")
+        setTimeout(() => onLeave(), 1800)
+      }
+      // La partie démarre → tout le monde bascule sur l'écran de jeu.
+      if (r.status === 'playing' && onGameStarted) {
+        handled = true
+        onGameStarted(r)
+      }
+    }
+
     const { unsubscribe } = subscribeToRoom(room.id, {
       onPlayers: setPlayers,
-      onRoom: (r) => {
-        setRoom(r)
-        // L'hôte a quitté / salon abandonné → on prévient et on sort.
-        if (r.status === 'abandoned' && !isHost) {
-          setNotice("L'hôte a quitté le salon.")
-          setTimeout(() => onLeave(), 1800)
-        }
-        // La partie démarre → tout le monde bascule sur l'écran de jeu.
-        if (r.status === 'playing' && onGameStarted) onGameStarted(r)
-      },
+      onRoom: handleRoom,
     })
 
-    return unsubscribe
+    // Filet de sécurité : un signal temps réel perdu (réseau instable, écran
+    // en veille) laissait le joueur bloqué ici alors que la partie avait commencé.
+    const pollId = setInterval(() => {
+      fetchRoom(room.id).then((r) => r && handleRoom(r)).catch(() => {})
+      fetchPlayers(room.id).then(setPlayers).catch(() => {})
+    }, 3000)
+
+    return () => {
+      unsubscribe()
+      clearInterval(pollId)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.id])
 
