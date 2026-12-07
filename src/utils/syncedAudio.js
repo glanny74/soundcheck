@@ -21,6 +21,9 @@ let context = null
 let analyser = null // tous les extraits passent par lui (barres du visualiseur)
 const clips = new Map() // url -> Promise<AudioBuffer>
 const MAX_CLIPS = 3 // ~10 Mo par extrait décodé : on ne garde que les derniers
+// Fichiers téléchargés mais pas encore décodés (manches à venir) : ~300-500 Ko chacun.
+const clipFiles = new Map() // url -> Promise<ArrayBuffer>
+const MAX_CLIP_FILES = 6
 
 export const canDecodeClip = isAnalysable
 
@@ -93,17 +96,32 @@ export async function ensureAudioRunning() {
   return isAudioUnlocked()
 }
 
-/** Télécharge et décode un extrait (une seule fois par URL). */
+/**
+ * Télécharge un extrait sans le décoder (une seule fois par URL). Sert à
+ * préparer les manches à venir sans occuper la mémoire d'un extrait décodé.
+ */
+export function prefetchClipFile(url) {
+  if (!clipFiles.has(url)) {
+    const promise = fetch(url).then((response) => {
+      if (!response.ok) throw new Error(`Extrait indisponible (${response.status})`)
+      return response.arrayBuffer()
+    })
+    promise.catch(() => clipFiles.delete(url))
+    clipFiles.set(url, promise)
+
+    while (clipFiles.size > MAX_CLIP_FILES) clipFiles.delete(clipFiles.keys().next().value)
+  }
+  return clipFiles.get(url)
+}
+
+/** Télécharge (si besoin) et décode un extrait (une seule fois par URL). */
 export function preloadClip(url) {
   if (!clips.has(url)) {
     const ctx = getContext()
-    const promise = fetch(url)
-      .then((response) => {
-        if (!response.ok) throw new Error(`Extrait indisponible (${response.status})`)
-        return response.arrayBuffer()
-      })
+    const promise = prefetchClipFile(url)
+      // Copie : le décodage « consomme » le tableau d'octets, qui reste en cache.
       // Forme à callbacks : les anciens Safari ne renvoient pas de promesse.
-      .then((data) => new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject)))
+      .then((data) => new Promise((resolve, reject) => ctx.decodeAudioData(data.slice(0), resolve, reject)))
     promise.catch(() => clips.delete(url))
     clips.set(url, promise)
 

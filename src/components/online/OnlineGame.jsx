@@ -27,6 +27,7 @@ import {
   ensureAudioRunning,
   getClipAnalyser,
   playClipAt,
+  prefetchClipFile,
   preloadClip,
   unlockAudio,
 } from '../../utils/syncedAudio'
@@ -56,12 +57,22 @@ import {
 const SAMPLE_MS = SAMPLE_DURATION_S * 1000
 const QUESTION_S = QUESTION_TIME_S
 // Délai entre l'appui et le départ commun : le temps que le signal arrive
-// chez les autres et que leur extrait soit prêt.
-const LEAD_MS = 600
+// chez les autres. Il s'allonge avec la lenteur du réseau mesurée (voir
+// computeLead), dans ces bornes.
+const LEAD_MIN_MS = 600
+const LEAD_MAX_MS = 2500
+// Attente maximale que l'extrait soit prêt chez tous les joueurs avant le départ.
+const READY_TIMEOUT_MS = 3000
 // Écart toléré entre la lecture d'un appareil et la position commune.
 const DRIFT_TOLERANCE_S = 0.2
-// Nombre de mesures pour caler l'horloge sur celle de l'hôte.
+// Calage de l'horloge sur celle de l'hôte : rafale au début, puis une mesure
+// régulière pendant toute la partie (un réseau mauvais au début ne fausse
+// plus tout le reste de la partie).
 const CLOCK_PINGS = 6
+const CLOCK_PING_INTERVAL_MS = 5000
+// Manches préparées à l'avance : la prochaine est décodée, les suivantes
+// seulement téléchargées (léger en mémoire).
+const PREFETCH_ROUNDS = 3
 
 export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBackToLobby }) {
   const { user, playerId } = useAuth()
@@ -74,6 +85,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
   const [hasPlayed, setHasPlayed] = useState(false) // ce joueur a lancé l'extrait
   const [armed, setArmed] = useState(false) // le son a été « activé » sur cet appareil
   const [sampleLive, setSampleLive] = useState(false) // l'extrait est en train de jouer
+  const [waitingOthers, setWaitingOthers] = useState(false) // départ en attente des autres
   const [timeLeft, setTimeLeft] = useState(QUESTION_S)
   const [prepError, setPrepError] = useState('')
 
@@ -101,12 +113,28 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
   const sendClockRef = useRef(null)
   const onClockRef = useRef(() => {})
   const onReadyRef = useRef(() => {})
+  const sendAudioPlanRef = useRef(() => {})
   // Écart entre l'horloge de l'hôte et la nôtre (ms), et trajet de la mesure retenue.
   const clockOffsetRef = useRef(0)
   const clockRoundTripRef = useRef(Infinity)
+  const roundTripsRef = useRef([]) // derniers allers-retours mesurés (ms)
+  // Joueurs dont l'extrait est prêt, par manche : Map(round → Map(userId → aller-retour))
+  const readyRef = useRef(new Map())
+  const playersRef = useRef([]) // miroir de `players` pour les attentes asynchrones
+  const waitingRef = useRef(false)
+  // Liens audio de toutes les manches (index 0 = manche 1), envoyés par l'hôte :
+  // uniquement les fichiers, jamais les titres, propositions ou réponses.
+  const audioPlanRef = useRef(null)
 
   const hostNow = () => Date.now() + clockOffsetRef.current
   const toLocalTime = (hostTime) => hostTime - clockOffsetRef.current
+  playersRef.current = players
+
+  // Aller-retour typique de cet appareil vers l'hôte (médiane des dernières mesures).
+  function myRoundTrip() {
+    const samples = [...roundTripsRef.current].sort((a, b) => a - b)
+    return samples.length ? samples[samples.length >> 1] : null
+  }
 
   function clearTimers() {
     clearTimeout(sampleTimerRef.current)
@@ -165,6 +193,9 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
       fetchPlayers(initialRoom.id).then(setPlayers).catch(() => {})
     }, 4000)
 
+    // Calage d'horloge continu (les joueurs, pas l'hôte : il est la référence).
+    const clockId = setInterval(() => onReadyRef.current(1), CLOCK_PING_INTERVAL_MS)
+
     // L'hôte qui arrive avec une config construit les questions et lance.
     if (hostConfig && !preparedRef.current) {
       preparedRef.current = true
@@ -172,6 +203,10 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
         try {
           const questions = await buildOnlineQuestions(hostConfig)
           await startGame(initialRoom.id, hostConfig, questions)
+          // Les autres joueurs peuvent télécharger les extraits à l'avance.
+          audioPlanRef.current = questions.map((q) => q.audio)
+          sendAudioPlanRef.current()
+          prefetchUpcoming(1)
         } catch (err) {
           setPrepError(err.message || 'Impossible de lancer la partie.')
         }
@@ -181,6 +216,7 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
     return () => {
       unsubscribe()
       clearInterval(pollId)
+      clearInterval(clockId)
       clearTimers()
       stopClipRef.current()
       if (audioRef.current) audioRef.current.pause()
@@ -260,13 +296,21 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
         roundRef.current = r
         setRound(r)
         // Téléchargé et décodé tout de suite : prêt bien avant le départ.
+        // Une fois prêt (ou en échec : inutile de faire attendre les autres),
+        // on le signale à tous.
         if (r.audio && canDecodeClip(r.audio)) {
-          preloadClip(r.audio).catch(() => {})
-        } else if (r.audio && audioRef.current) {
-          elementUrlRef.current = r.audio
-          audioRef.current.src = r.audio
-          audioRef.current.load()
+          preloadClip(r.audio)
+            .catch(() => {})
+            .finally(() => announceReady(roundNumber))
+        } else {
+          if (r.audio && audioRef.current) {
+            elementUrlRef.current = r.audio
+            audioRef.current.src = r.audio
+            audioRef.current.load()
+          }
+          announceReady(roundNumber)
         }
+        prefetchUpcoming(roundNumber)
         // Un joueur a lancé l'extrait pendant qu'on chargeait : on le rejoint.
         const pending = pendingPlayRef.current
         if (pending && pending.round === roundNumber && armed) {
@@ -276,6 +320,24 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
       .catch(() => {})
   }
   loadRoundRef.current = loadRound
+
+  // Prépare les manches suivantes pendant qu'on joue la manche `roundNumber`.
+  function prefetchUpcoming(roundNumber) {
+    const plan = audioPlanRef.current
+    if (!plan || !roundNumber) return
+    for (let i = 1; i <= PREFETCH_ROUNDS; i++) {
+      const url = plan[roundNumber - 1 + i]
+      if (!url || !canDecodeClip(url)) continue
+      if (i === 1) preloadClip(url).catch(() => {})
+      else prefetchClipFile(url).catch(() => {})
+    }
+  }
+
+  // L'hôte diffuse la liste des fichiers audio de la partie.
+  sendAudioPlanRef.current = () => {
+    if (!isHost || !audioPlanRef.current || !sendClockRef.current) return
+    sendClockRef.current({ type: 'plan', audios: audioPlanRef.current })
+  }
 
   // Chrono local (pression + clôture de la manche quand le temps est écoulé).
   //
@@ -312,7 +374,8 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
     Lecture synchronisée
     -------------------------------------------------------------------------
     Celui qui appuie sur « Lancer l'extrait » ne démarre pas tout de suite : il
-    annonce un départ commun, LEAD_MS plus tard, en heure de l'hôte. Chacun
+    attend que l'extrait soit prêt chez tous, puis annonce un départ commun un
+    peu plus tard (délai adapté au réseau), en heure de l'hôte. Chacun
     démarre l'extrait à cet instant :
      - extraits Deezer : décodés à l'avance (dès l'arrivée de la manche) et
        démarrés à l'instant exact sur l'horloge audio (utils/syncedAudio) ;
@@ -444,9 +507,9 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
   }
 
   // Tap local sur « Lancer l'extrait » → départ commun annoncé à tous.
-  function handlePlayClick() {
+  async function handlePlayClick() {
     const r = roundRef.current
-    if (!r || playbackRef.current) return
+    if (!r || playbackRef.current || waitingRef.current) return
     unlockAudio() // geste du joueur : on en profite pour (re)débloquer l'audio
     // Quelqu'un a déjà lancé cette manche : on rejoint son départ.
     const pending = pendingPlayRef.current
@@ -454,9 +517,66 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
       schedulePlayback(pending.startAt)
       return
     }
-    const startAt = hostNow() + LEAD_MS
+
+    // On attend que l'extrait soit prêt chez tout le monde (réseau lent)…
+    waitingRef.current = true
+    setWaitingOthers(true)
+    await waitForPlayersReady(r.round_number)
+    waitingRef.current = false
+    setWaitingOthers(false)
+    // … pendant ce temps, un autre joueur a pu lancer, ou la manche changer.
+    if (playbackRef.current || roundRef.current !== r) return
+
+    const startAt = hostNow() + computeLead(r.round_number)
     schedulePlayback(startAt)
     if (sendPlayRef.current) sendPlayRef.current({ round: r.round_number, startAt })
+  }
+
+  // Signale aux autres que l'extrait de la manche est prêt sur cet appareil,
+  // avec l'aller-retour réseau mesuré (pour adapter le délai de départ).
+  function announceReady(roundNumber) {
+    markReady(roundNumber, playerId, myRoundTrip())
+    if (sendClockRef.current && playerId) {
+      sendClockRef.current({ type: 'ready', round: roundNumber, from: playerId, rtt: myRoundTrip() })
+    }
+  }
+
+  function markReady(roundNumber, userId, roundTrip) {
+    if (!userId) return
+    if (!readyRef.current.has(roundNumber)) readyRef.current.set(roundNumber, new Map())
+    readyRef.current.get(roundNumber).set(userId, roundTrip ?? null)
+    // On ne garde que les manches récentes.
+    for (const key of readyRef.current.keys()) {
+      if (key < roundNumber - 1) readyRef.current.delete(key)
+    }
+  }
+
+  // Résout quand tous les joueurs du salon ont l'extrait prêt, ou au bout de
+  // READY_TIMEOUT_MS (un appareil muet ne bloque pas la partie).
+  function waitForPlayersReady(roundNumber) {
+    // Les messages « prêt » ont pu être manqués : on redemande.
+    if (sendClockRef.current) sendClockRef.current({ type: 'ready?', round: roundNumber })
+    const allReady = () => {
+      const ready = readyRef.current.get(roundNumber)
+      return playersRef.current.every((p) => ready?.has(p.user_id))
+    }
+    return new Promise((resolve) => {
+      const deadline = Date.now() + READY_TIMEOUT_MS
+      const check = () => {
+        if (allReady() || Date.now() > deadline) resolve()
+        else setTimeout(check, 100)
+      }
+      check()
+    })
+  }
+
+  // Délai avant le départ commun, selon le joueur le plus lent du salon : son
+  // aller-retour vers l'hôte couvre largement le trajet du signal de départ.
+  function computeLead(roundNumber) {
+    const reported = [...(readyRef.current.get(roundNumber)?.values() ?? [])]
+    const roundTrips = [...reported, myRoundTrip()].filter((v) => typeof v === 'number')
+    const slowest = roundTrips.length ? Math.max(...roundTrips) : 0
+    return Math.min(LEAD_MAX_MS, Math.max(LEAD_MIN_MS, Math.round(slowest * 1.2 + 300)))
   }
 
   // Handler du signal distant (réassigné à chaque rendu → toujours à jour).
@@ -481,16 +601,31 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
     } else if (payload.type === 'pong' && payload.to === playerId) {
       const t1 = Date.now()
       const roundTrip = t1 - payload.t0
+      roundTripsRef.current = [...roundTripsRef.current.slice(-9), roundTrip]
       if (roundTrip < clockRoundTripRef.current) {
         clockRoundTripRef.current = roundTrip
         clockOffsetRef.current = payload.hostTime - (payload.t0 + t1) / 2
       }
+    } else if (payload.type === 'ready') {
+      markReady(payload.round, payload.from, payload.rtt)
+    } else if (payload.type === 'ready?') {
+      // Un joueur va lancer : on lui redit si notre extrait est prêt.
+      if (readyRef.current.get(payload.round)?.has(playerId)) announceReady(payload.round)
+    } else if (payload.type === 'plan' && !isHost && Array.isArray(payload.audios)) {
+      audioPlanRef.current = payload.audios
+      prefetchUpcoming(roundRef.current?.round_number ?? room.current_round ?? 1)
+    } else if (payload.type === 'plan?') {
+      // Un joueur arrivé en cours de route (ou qui a raté la liste) la redemande.
+      sendAudioPlanRef.current()
     }
   }
 
-  onReadyRef.current = () => {
+  // Mesures d'horloge : une rafale à la connexion, puis une par intervalle.
+  onReadyRef.current = (count = CLOCK_PINGS) => {
     if (isHost || !playerId || !sendClockRef.current) return
-    for (let i = 0; i < CLOCK_PINGS; i++) {
+    // Connexion (ou liste toujours manquante) : on demande les fichiers à l'hôte.
+    if (!audioPlanRef.current) sendClockRef.current({ type: 'plan?' })
+    for (let i = 0; i < count; i++) {
       setTimeout(() => {
         sendClockRef.current?.({ type: 'ping', from: playerId, t0: Date.now() })
       }, i * 300)
@@ -605,16 +740,24 @@ export default function OnlineGame({ room: initialRoom, hostConfig, onExit, onBa
                   <div className="flex flex-col items-center py-10">
                     <button
                       onClick={handlePlayClick}
+                      disabled={waitingOthers}
                       className="w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-accent-green text-black
-                                 flex items-center justify-center cursor-pointer
+                                 flex items-center justify-center cursor-pointer disabled:cursor-wait
                                  hover:scale-105 transition-transform shadow-2xl shadow-accent-green/40"
                       aria-label="Lancer l'extrait"
                     >
-                      <span className="ml-2 block w-0 h-0 border-t-[22px] border-t-transparent
-                                       border-b-[22px] border-b-transparent border-l-[34px] border-l-black" />
+                      {waitingOthers ? (
+                        <span
+                          className="block w-10 h-10 rounded-full border-4 border-black/25 border-t-black animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span className="ml-2 block w-0 h-0 border-t-[22px] border-t-transparent
+                                         border-b-[22px] border-b-transparent border-l-[34px] border-l-black" />
+                      )}
                     </button>
                     <p className="mt-6 label text-text-tertiary">
-                      Lancer l'extrait
+                      {waitingOthers ? 'Synchronisation des joueurs…' : "Lancer l'extrait"}
                     </p>
                   </div>
                 ) : (
